@@ -1,0 +1,25 @@
+TASK: Review the following ticket for minor improvements ONLY.
+
+FOCUS ON:
+- Fixing spelling errors
+- Correcting grammar mistakes
+- Minor formatting improvements
+- Consistency in capitalization and punctuation
+
+DO NOT:
+- Restructure or reorganize the content
+- Remove any information the user has added
+- Change the meaning or intent
+- Add new information or expand on existing content
+- Modify technical details or specifications
+
+OUTPUT FORMAT (REQUIRED):
+Title: [corrected title]
+Description: [corrected description]
+
+RULES:
+- Output EXACTLY two lines as shown above (Title: and Description:)
+- No explanations, rationale, or any other text
+- Preserve ALL user content and meaning
+- Only fix obvious errors and typos
+- When in doubt, leave the text unchanged

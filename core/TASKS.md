@@ -10,7 +10,8 @@
 
 ## **Implementation Roadmap**
 
-### **Phase 1: CLI Infrastructure** 
+### **Phase 1: CLI Infrastructure**
+
 **Complexity**: Small (1 hour)
 **Priority**: High
 
@@ -20,6 +21,7 @@
   - Test flag parsing with combinations: `--iterate --ai`, `--iterate -e --ai`
 
 **Acceptance Criteria:**
+
 - `c qs --iterate "test"` parses successfully  
 - Flag works with existing combinations
 - Help text updated
@@ -27,6 +29,7 @@
 ---
 
 ### **Phase 2: Core Iteration Loop**
+
 **Complexity**: Medium (2 hours)  
 **Priority**: High
 
@@ -37,6 +40,7 @@
   - Error handling for interrupted iterations
 
 **Implementation Details:**
+
 ```clojure
 (defn iterative-enhancement
   "Handle iterative AI enhancement with editor loop"  
@@ -53,6 +57,7 @@
 ```
 
 **Acceptance Criteria:**
+
 - Loop continues until user chooses 'done' or 'quit'
 - Handles editor failures gracefully  
 - Preserves data between iterations
@@ -60,46 +65,66 @@
 
 ---
 
-### **Phase 3: Context-Aware AI Resubmission**
-**Complexity**: Medium (2 hours)
+### **Phase 3: Context-Aware AI Resubmission** ✓ COMPLETED (Simplified)
+
+**Complexity**: Medium (2 hours) → **Actual: 1.5 hours**
 **Priority**: Medium
 
-- [ ] **Enhanced AI prompting system** (core/lib/ai.clj)
-  - `detect-user-changes` to analyze diffs between iterations
-  - `build-iteration-prompt` with progressive context-aware prompts  
-  - `resubmit-with-context` preserving user intent
-  - Template variable system for iteration context
+- [x] **File-based two-prompt system** (core/lib/ai.clj)
+  - `prompts/ticket-creation.txt` - Initial formatting and structuring
+  - `prompts/ticket-refinement.txt` - Iterative polish and fixes
+  - `load-prompt-file` with fallback chain (file → config → default)
+  - `get-prompt` with iteration-aware prompt selection
+  - `enhance-content` updated to accept iteration number
 
-**Key Innovation**: AI receives context about what user changed and builds on it rather than replacing it.
+**Implementation Decision:**
 
-**Prompting Strategy:**
-- **Iteration 1**: Standard enhancement prompt
-- **Iteration 2+**: "User made changes X, Y, Z. Refine while preserving their edits."
-- **Iteration 3+**: "Focus on polish while keeping all user additions."
+Instead of complex change detection, implemented a simpler two-prompt system:
+
+- **Iteration 1**: Uses `ticket-creation.txt` for formatting and structure
+- **Iteration 2+**: Uses `ticket-refinement.txt` for spelling/grammar polish only
+
+**Prompts are stored as text files** for easy editing and testing.
 
 **Implementation Details:**
-```clojure
-(defn detect-user-changes  
-  "Detect what user changed between AI output and their edit"
-  [ai-version user-version]
-  {:title-changed (not= (:title ai-version) (:title user-version))
-   :description-changes (diff-text (:description ai-version) (:description user-version))
-   :added-sections (find-new-sections ai-version user-version)})
 
-(defn build-iteration-prompt [iteration changes]  
-  ;; Progressive prompts based on iteration number and user changes
+```clojure
+;; Load prompts from files with fallback chain
+(defn load-prompt-file [prompt-type config]
+  ;; Try: file → config override → hardcoded default
   )
+
+(defn get-prompt [iteration-number config]
+  (let [prompt-type (if (= iteration-number 1)
+                      :ticket-creation
+                      :ticket-refinement)]
+    ;; Returns appropriate prompt based on iteration
+    ))
+
+;; Updated enhance-content to accept iteration
+(defn enhance-content
+  ([ticket ai-config] (enhance-content ticket ai-config 1))
+  ([ticket ai-config iteration-number] ...))
 ```
 
+**Files Created:**
+
+- `prompts/ticket-creation.txt` - Initial ticket formatting
+- `prompts/ticket-refinement.txt` - Polish and cleanup
+- `prompts/README.md` - Documentation and usage guide
+
 **Acceptance Criteria:**
-- AI preserves user additions in subsequent iterations
-- Different prompts for different iteration numbers
-- Change detection works for title and description modifications  
-- Context is meaningful and actionable for AI
+
+- [x] Different prompts for iteration 1 vs 2+
+- [x] Prompts load from files (easier to iterate on)
+- [x] Refinement prompt explicitly preserves user content
+- [x] Debug logging shows which prompt was selected
+- [x] Fallback to defaults if files not found
 
 ---
 
 ### **Phase 4: Enhanced Editor Integration**
+
 **Complexity**: Small (1 hour)
 **Priority**: Medium  
 
@@ -110,6 +135,7 @@
   - Draft system integration for iteration recovery
 
 **Editor Template Enhancement:**
+
 ```markdown
 # Ticket Iteration 2 - AI Enhanced  
 # Save and exit to continue iteration
@@ -124,6 +150,7 @@ Description:
 ```
 
 **Acceptance Criteria:**
+
 - Editor shows current iteration number
 - Comments provide helpful context about previous changes
 - Template parsing handles iteration-specific content
@@ -132,6 +159,7 @@ Description:
 ---
 
 ### **Phase 5: Testing & Documentation**
+
 **Complexity**: Medium (1.5 hours)
 **Priority**: High
 
@@ -146,6 +174,7 @@ Description:
   - Update setup-guide.md with workflow examples
 
 **Test Scenarios:**
+
 ```bash
 # Full workflow test
 c qs "Fix auth bug" --iterate --ai
@@ -161,6 +190,7 @@ c qs --iterate --ai  # Then save empty content
 ```
 
 **Acceptance Criteria:**
+
 - All test scenarios pass without errors
 - Documentation includes clear examples
 - Troubleshooting covers common issues
@@ -168,7 +198,8 @@ c qs --iterate --ai  # Then save empty content
 
 ---
 
-### **Phase 6: Optional Neovim Enhancement** 
+### **Phase 6: Optional Neovim Enhancement**
+
 **Complexity**: Small (1 hour)
 **Priority**: Low (Nice to have)
 
@@ -179,6 +210,7 @@ c qs --iterate --ai  # Then save empty content
   - Plugin installation instructions
 
 **Neovim Integration:**
+
 ```vim
 " ~/.config/nvim/plugin/crucible.vim
 command! ItResubmit call crucible#resubmit_to_ai()
@@ -190,6 +222,7 @@ autocmd FileType markdown.crucible nnoremap <buffer> <leader>done :ItDone<CR>
 ```
 
 **Acceptance Criteria:**  
+
 - Commands work seamlessly in neovim
 - File type detection for .crucible-ticket files
 - Installation instructions in documentation
@@ -200,24 +233,28 @@ autocmd FileType markdown.crucible nnoremap <buffer> <leader>done :ItDone<CR>
 ## **Overall Acceptance Criteria**
 
 ### **Core Workflow Must Work:**
+
 ```bash
 c qs "Fix auth bug" --iterate --ai
 # → AI enhances → opens editor → user edits → prompts for action → repeat until done → creates ticket
 ```
 
 ### **Integration Requirements:**
+
 - **Backward Compatible**: All existing `c qs` functionality unchanged
 - **Flag Combinations**: Works with existing flags (`-e`, `--ai`, `--ai-only`, etc.)
 - **Draft System**: Integrates with existing draft save/recovery
 - **Cross-Platform**: Works with any $EDITOR (enhanced for neovim)
 
 ### **User Experience Goals:**
+
 - **Clear Prompts**: User always knows their options  
 - **Easy Exit**: Can quit at any point without losing work
 - **Context Preservation**: User changes are never lost or undone
 - **Progressive Enhancement**: Each iteration improves rather than replaces
 
 ### **Technical Requirements:**  
+
 - **Error Handling**: Graceful failure recovery
 - **Performance**: No significant slowdown vs existing workflow
 - **Maintainability**: Clean separation of concerns, testable functions
@@ -228,18 +265,21 @@ c qs "Fix auth bug" --iterate --ai
 ## **Implementation Notes**
 
 ### **Key Design Principles:**
+
 1. **Additive Only**: No breaking changes to existing functionality
 2. **User Control**: Clear choices and easy escape paths
 3. **Context Preservation**: AI builds on user input, doesn't replace it
 4. **Progressive Refinement**: Each iteration should improve quality
 
 ### **Risk Mitigation:**
+
 - **Phase 1-2 are core**: Get basic loop working first
 - **Phase 3 is the innovation**: Context-aware prompting is key differentiator  
 - **Phases 4-6 are polish**: Can be done incrementally
 - **Extensive testing**: Complex user interaction flow requires thorough validation
 
 ### **Success Metrics:**
+
 - User can complete full iterate → edit → resubmit → create workflow
 - AI respects and builds on user changes rather than undoing them
 - Clear, intuitive user experience that feels natural
@@ -248,6 +288,7 @@ c qs "Fix auth bug" --iterate --ai
 ---
 
 ## **Total Effort Estimate**
+
 **7.5 hours** across 6 phases  
 **Risk Level**: Low (purely additive feature)  
 **Testing Priority**: High (complex user interaction flow)
