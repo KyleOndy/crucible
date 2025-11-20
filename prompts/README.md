@@ -86,6 +86,34 @@ The parser expects this exact format. Any deviation will cause parsing errors.
 - **Focus on surface issues**: Spelling, grammar, minor formatting only
 - **When in doubt, don't change**: Default to leaving text unchanged
 
+## Getting Started
+
+### Initialize Prompt Templates
+
+To customize the AI prompts, first copy the default templates to your workspace:
+
+```bash
+bb crucible init-prompt
+```
+
+This copies both prompt templates from `core/prompts/` to your workspace `prompts/` directory:
+- `ticket-creation.txt` - Used for iteration 1
+- `ticket-refinement.txt` - Used for iterations 2+
+
+The prompts are automatically used by the ticket creation system, so you can edit them immediately after initialization.
+
+### Template vs. Active Prompts
+
+**Template Prompts** (`core/prompts/`):
+- Default templates shipped with Crucible
+- Part of the codebase, not user-editable
+- Used as the source for `init-prompt` command
+
+**Active Prompts** (`./prompts/`):
+- Your customized working prompts
+- Automatically loaded by the AI enhancement system
+- Can be modified without affecting the codebase
+
 ## Customization
 
 ### Using Custom Prompts

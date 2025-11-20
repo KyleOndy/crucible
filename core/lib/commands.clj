@@ -75,20 +75,20 @@
                                   :updated :project :components :labels
                                   :fixVersions :versions}
                 custom-fields (filter #(str/starts-with? (name %) "customfield")
-                                (keys fields))]
+                                      (keys fields))]
             (println (str "\n=== Ticket: " (:key data) " ==="))
             (println "\nStandard Fields:")
             (doseq [field-key standard-fields]
               (when-let [value (get fields field-key)]
                 (let [display-value
-                        (cond (map? value) (or (:displayName value)
-                                               (:name value)
-                                               (:value value)
-                                               (str value))
-                              (sequential? value)
-                                (str/join ", "
-                                          (map #(or (:name %) (str %)) value))
-                              :else (str value))]
+                      (cond (map? value) (or (:displayName value)
+                                             (:name value)
+                                             (:value value)
+                                             (str value))
+                            (sequential? value)
+                            (str/join ", "
+                                      (map #(or (:name %) (str %)) value))
+                            :else (str value))]
                   (when (and display-value (not= display-value ""))
                     (println (str "  " (name field-key) ": " display-value))))))
             (when (seq custom-fields)
@@ -98,18 +98,18 @@
                       field-name (name field-key)]
                   (when value
                     (let [display-value
-                            (cond (map? value) (or (:value value)
-                                                   (:displayName value)
-                                                   (str value))
-                                  (sequential? value)
-                                    (str/join ", "
-                                              (map #(or (:value %) (str %))
-                                                value))
-                                  :else (str value))]
+                          (cond (map? value) (or (:value value)
+                                                 (:displayName value)
+                                                 (str value))
+                                (sequential? value)
+                                (str/join ", "
+                                          (map #(or (:value %) (str %))
+                                               value))
+                                :else (str value))]
                       (println (str "  " field-name ": " display-value)))))))
             (println "\n=== Configuration Helper ===")
             (println
-              "To use these custom fields in your config, add to crucible.edn:")
+             "To use these custom fields in your config, add to crucible.edn:")
             (println "```clojure")
             (println ":jira {:custom-fields {")
             (when (seq custom-fields)
@@ -136,22 +136,22 @@
                     {:type :invalid-input, :value config-status})))
   (let [{:keys [project-config xdg-config]} config-status
         make-status
-          (fn [config config-type]
-            (->
-              {:category "Config"}
-              (cond->
-                (not (:exists config))
-                  (assoc :level
+        (fn [config config-type]
+          (->
+           {:category "Config"}
+           (cond->
+            (not (:exists config))
+             (assoc :level
                     :info :message
                     (str config-type " config " (:path config) " (not found)"))
-                (not (:readable config)) (assoc :level
-                                           :error :message
-                                           (str config-type
-                                                " config "
-                                                (:path config)
-                                                " (not readable)"))
-                :else
-                  (assoc :level
+             (not (:readable config)) (assoc :level
+                                             :error :message
+                                             (str config-type
+                                                  " config "
+                                                  (:path config)
+                                                  " (not readable)"))
+             :else
+             (assoc :level
                     :ok :message
                     (str config-type " config " (:path config) " (loaded)")))))]
     [(make-status project-config "Project") (make-status xdg-config "User")]))
@@ -172,7 +172,7 @@
     [{:level (if (= set-count total-count) :ok :warning),
       :category "Config",
       :message
-        (str "Environment variables " set-count "/" total-count " set")}]))
+      (str "Environment variables " set-count "/" total-count " set")}]))
 
 (defn- check-password-manager
   "Check if password manager is available.
@@ -201,13 +201,13 @@
     (throw (ex-info "Workspace check must be a map"
                     {:type :invalid-input, :value workspace-check})))
   (let [base-statuses
-          (->> [[:root-dir "Root"] [:logs-dir "Logs"] [:tickets-dir "Tickets"]
-                [:docs-dir "Docs"]]
-               (mapv (fn [[dir-key label]]
-                       {:level :ok,
-                        :category "Workspace",
-                        :message
-                          (str label " " (get workspace-config dir-key))})))
+        (->> [[:root-dir "Root"] [:logs-dir "Logs"] [:tickets-dir "Tickets"]
+              [:docs-dir "Docs"]]
+             (mapv (fn [[dir-key label]]
+                     {:level :ok,
+                      :category "Workspace",
+                      :message
+                      (str label " " (get workspace-config dir-key))})))
         missing-statuses (->> (:missing-list workspace-check)
                               (mapv (fn [missing]
                                       {:level :warning,
@@ -265,23 +265,23 @@
                               :category "Sprint",
                               :message (str "Assigned tickets: "
                                             (count (:assigned-tickets
-                                                     sprint-info)))}]
+                                                    sprint-info)))}]
               debug-status (when (:debug jira-config)
                              {:level :info,
                               :category "Sprint",
                               :message (str "JQL Query: " (:jql sprint-info))})
               filter-status
-                (let [exclude-statuses (:sprint-exclude-statuses jira-config)
-                      show-done (:sprint-show-done-tickets jira-config)]
-                  (cond show-done {:level :info,
-                                   :category "Sprint",
-                                   :message
-                                     "Showing all tickets including Done"}
-                        exclude-statuses
-                          {:level :info,
-                           :category "Sprint",
-                           :message (str "Excluding statuses: "
-                                         (str/join ", " exclude-statuses))}))]
+              (let [exclude-statuses (:sprint-exclude-statuses jira-config)
+                    show-done (:sprint-show-done-tickets jira-config)]
+                (cond show-done {:level :info,
+                                 :category "Sprint",
+                                 :message
+                                 "Showing all tickets including Done"}
+                      exclude-statuses
+                      {:level :info,
+                       :category "Sprint",
+                       :message (str "Excluding statuses: "
+                                     (str/join ", " exclude-statuses))}))]
           (filter some? (concat base-statuses [debug-status filter-status])))
         [{:level :warning,
           :category "Sprint",
@@ -305,13 +305,13 @@
           [{:level :ok,
             :category "AI",
             :message
-              (str "Authentication successful (" model ", " duration "ms)")}]
+            (str "Authentication successful (" model ", " duration "ms)")}]
           (case (:error test-result)
             :unauthorized [{:level :error,
                             :category "AI",
                             :message "Authentication failed - check API key"}]
             :timeout
-              [{:level :error, :category "AI", :message "Gateway timeout"}]
+            [{:level :error, :category "AI", :message "Gateway timeout"}]
             :rate-limited [{:level :warning,
                             :category "AI",
                             :message "Rate limited but accessible"}]
@@ -329,11 +329,11 @@
   [config]
   (if-let [editor (or (:editor config) (System/getenv "EDITOR"))]
     (let [editor-path
-            (try (let [result (process/shell {:out :string, :err :string}
-                                             "which"
-                                             editor)]
-                   (if (= 0 (:exit result)) (str/trim (:out result)) nil))
-                 (catch Exception _ nil))]
+          (try (let [result (process/shell {:out :string, :err :string}
+                                           "which"
+                                           editor)]
+                 (if (= 0 (:exit result)) (str/trim (:out result)) nil))
+               (catch Exception _ nil))]
       (if editor-path
         [{:level :ok,
           :category "Editor",
@@ -349,8 +349,8 @@
 (def doctor-command doctor/doctor-command)
 
 (defn init-prompt-command
-  "Initialize AI prompt by copying default template to user workspace"
-  [args]
+  "Initialize AI prompts by copying default templates to user workspace"
+  [_args]
   (let [config (config/load-config)
         workspace-config (:workspace config)
         ;; Use the root-dir directly from workspace config
@@ -358,44 +358,68 @@
         ;; Default prompts directory to "prompts" if not specified
         prompts-dir-name (or (:prompts-dir workspace-config) "prompts")
         prompts-dir (fs/path root-dir prompts-dir-name)
-        target-file (fs/path prompts-dir "jira-enhancement.txt")
-        source-file (fs/path "core" "prompts" "jira-enhancement.txt")]
+
+        ;; Define both prompt files
+        prompt-files [{:name "ticket-creation.txt"
+                       :desc "Initial ticket creation and formatting"}
+                      {:name "ticket-refinement.txt"
+                       :desc "Iterative ticket refinement and polish"}]
+
+        ;; Build source and target paths
+        file-pairs (map (fn [{:keys [name]}]
+                          {:name name
+                           :source (fs/path "core" "prompts" name)
+                           :target (fs/path prompts-dir name)})
+                        prompt-files)]
     (try
-      ;; Check if source template exists
-      (when-not (fs/exists? source-file)
-        (println
-          (config/format-error
-            "Default prompt template not found. This might be a development build issue."))
-        (System/exit 1))
+      ;; Check if all source templates exist
+      (doseq [{:keys [name source]} file-pairs]
+        (when-not (fs/exists? source)
+          (println
+           (config/format-error
+            (str "Default prompt template '" name "' not found. This might be a development build issue.")))
+          (System/exit 1)))
+
       ;; Ensure prompts directory exists
-      (when-not (fs/exists? prompts-dir) (fs/create-dirs prompts-dir))
-      ;; Check if target file already exists
-      (when (fs/exists? target-file)
-        (print (str "AI prompt file already exists at "
-                    target-file
-                    ". Overwrite? (y/N): "))
-        (flush)
-        (let [response (read-line)]
-          (when-not (= "y" (str/lower-case (str/trim (or response ""))))
-            (println "Operation cancelled.")
-            (System/exit 0))))
-      ;; Copy the template file
-      (fs/copy source-file target-file {:replace-existing true})
-      ;; Success message with configuration instructions
+      (when-not (fs/exists? prompts-dir)
+        (fs/create-dirs prompts-dir))
+
+      ;; Check if any files already exist
+      (let [existing-files (filter #(fs/exists? (:target %)) file-pairs)]
+        (when (seq existing-files)
+          (println "The following AI prompt files already exist:")
+          (doseq [{:keys [target]} existing-files]
+            (println (str "  " target)))
+          (print "Overwrite? (y/N): ")
+          (flush)
+          (let [response (read-line)]
+            (when-not (= "y" (str/lower-case (str/trim (or response ""))))
+              (println "Operation cancelled.")
+              (System/exit 0)))))
+
+      ;; Copy all template files
+      (doseq [{:keys [name source target]} file-pairs]
+        (fs/copy source target {:replace-existing true})
+        (println (str "✓ Copied " name)))
+
+      ;; Success message
+      (println)
       (println (config/format-success
-                 "AI prompt template initialized successfully!"))
+                "AI prompt templates initialized successfully!"))
       (println)
-      (println "Template copied to:")
-      (println (str "  " target-file))
+      (println "Templates copied to:")
+      (println (str "  " prompts-dir "/"))
+      (doseq [{:keys [name]} prompt-files]
+        (println (str "    - " name)))
       (println)
-      (println "To use this prompt, add the following to your configuration:")
-      (println (config/format-info (str "  :ai {:prompt-file \""
-                                        prompts-dir-name
-                                        "/jira-enhancement.txt\"}")))
+      (println "These prompts are used automatically by the ticket creation system.")
+      (println "Edit them to customize AI enhancement behavior for:")
+      (println "  • ticket-creation.txt: Initial formatting (iteration 1)")
+      (println "  • ticket-refinement.txt: Polish and corrections (iterations 2+)")
       (println)
-      (println
-        "You can now edit the prompt file to customize AI enhancement behavior.")
+      (println "See prompts/README.md for detailed documentation.")
+
       (catch Exception e
-        (println (config/format-error (str "Failed to initialize AI prompt: "
+        (println (config/format-error (str "Failed to initialize AI prompts: "
                                            (.getMessage e))))
         (System/exit 1)))))

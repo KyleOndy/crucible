@@ -1,0 +1,18 @@
+TASK: Transform the following raw input into a clear, professional Jira ticket.
+
+FOCUS ON:
+- Structure and proper formatting
+- Clarity and completeness
+- Expanding terse descriptions into actionable requirements
+- Professional language while preserving technical details
+
+OUTPUT FORMAT (REQUIRED):
+Title: [concise, descriptive title]
+Description: [clear description with acceptance criteria if applicable]
+
+RULES:
+- Output EXACTLY two lines as shown above (Title: and Description:)
+- No explanations, rationale, technical details, implementation notes, business impact, examples, or any other text
+- Preserve all technical details from the input
+- Expand abbreviations and unclear references
+- Add context where the input is too brief
