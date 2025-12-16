@@ -1,6 +1,7 @@
 (ns lib.cli
   "CLI infrastructure for command parsing, help text, and dispatch"
   (:require [clojure.string :as str]
+            [lib.commands.completion :as completion-commands]
             [lib.commands.config :as config-commands]
             [lib.commands.jira :as jira-commands]
             [lib.commands.log :as log-commands]
@@ -18,7 +19,8 @@
        "  doctor            System health check\n"
        "  config            Configuration (use 'crucible config help')\n"
        "  jira              Jira operations (use 'crucible jira help')\n"
-       "  log               Daily logging (use 'crucible log help')\n\n"
+       "  log               Daily logging (use 'crucible log help')\n"
+       "  completion        Generate shell completions (use 'crucible completion help')\n\n"
        "Debug Options:\n"
        "  --debug           Enable all debug modes\n"
        "  --debug-ai        Debug AI API calls\n"
@@ -156,6 +158,12 @@
              {:error :command-failed,
               :message (str "Jira command failed: " (.getMessage e)),
               :context {:command "jira", :args args}}))
+    "completion"
+      (try (completion-commands/completion-command args)
+           (catch Exception e
+             {:error :command-failed,
+              :message (str "Completion command failed: " (.getMessage e)),
+              :context {:command "completion", :args args}}))
     "doctor" (try {:success true, :result ((:doctor command-registry))}
                   (catch Exception e
                     {:error :command-failed,
@@ -164,7 +172,7 @@
     ;; Unknown command
     {:error :unknown-command,
      :message (str "Unknown command: " command),
-     :context {:available-commands ["help" "config" "jira" "log" "doctor"],
+     :context {:available-commands ["help" "config" "jira" "log" "completion" "doctor"],
                :action :show-help}}))
 
 (defn -main
