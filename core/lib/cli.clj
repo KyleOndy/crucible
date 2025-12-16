@@ -1,6 +1,7 @@
 (ns lib.cli
   "CLI infrastructure for command parsing, help text, and dispatch"
   (:require [clojure.string :as str]
+            [lib.commands.jira :as jira-commands]
             [lib.config :as config]
             [lib.daily-log :as daily-log]
             [lib.jira :as jira]))
@@ -10,27 +11,19 @@
 (defn help-text
   []
   (str "Crucible - SRE productivity system\n\n"
-       "Commands:\n" "  help              Show this help\n"
+       "Commands:\n"
+       "  help              Show this help\n"
        "  doctor            System health check\n"
-         "  init-prompt       Initialize AI prompt template\n"
-       "  inspect-ticket <id> View ticket fields\n"
-       "  take <id>         Assign ticket to self and add to sprint\n"
-         "  l                 Open daily log\n"
+       "  init-prompt       Initialize AI prompt template\n"
+       "  jira              Jira operations (use 'crucible jira help' for details)\n"
+       "  l                 Open daily log\n"
        "  sd                Start day (enhanced log)\n"
-         "  pipe [command]    Pipe stdin to log\n"
-       "  qs <summary>      Create Jira story\n\n" "Quick Story Options:\n"
-       "  -e, --editor      Open editor\n" "  -f, --file <file> From file\n"
-       "  --dry-run         Preview only\n"
-         "  --iterate         Iterative AI enhancement loop\n"
-       "  --ai              Enable AI\n" "  --ai-only         AI-only mode\n"
-       "  --no-review       Skip AI review editor\n"
-         "  -d, --desc <text> Description\n"
-       "  --list-drafts     Show drafts\n" "  --recover <file>  Recover draft\n"
-       "  --clean-drafts    Clean old drafts\n\n" "Debug Options:\n"
+       "  pipe [command]    Pipe stdin to log\n\n"
+       "Debug Options:\n"
        "  --debug           Enable all debug modes\n"
-         "  --debug-ai        Debug AI API calls\n"
+       "  --debug-ai        Debug AI API calls\n"
        "  --debug-jira      Debug Jira API calls\n"
-         "  --debug-sprint    Debug sprint detection\n"))
+       "  --debug-sprint    Debug sprint detection\n"))
 
 (defn parse-flags
   "Simple flag parsing for commands. Returns {:args [...] :flags {...}} or {:error ...}"
@@ -178,23 +171,12 @@
              {:error :command-failed,
               :message (str "Start day command failed: " (.getMessage e)),
               :context {:command "start-day"}}))
-    ("quick-story" "qs")
-      (try ((:quick-story command-registry) args)
+    "jira"
+      (try (jira-commands/jira-command args (:quick-story command-registry))
            (catch Exception e
              {:error :command-failed,
-              :message (str "Quick story command failed: " (.getMessage e)),
-              :context {:command "quick-story", :args args}}))
-    "inspect-ticket"
-      (try {:success true, :result ((:inspect-ticket command-registry) args)}
-           (catch Exception e
-             {:error :command-failed,
-              :message (str "Inspect ticket command failed: " (.getMessage e)),
-              :context {:command "inspect-ticket", :args args}}))
-    "take" (try {:success true, :result ((:take command-registry) args)}
-                (catch Exception e
-                  {:error :command-failed,
-                   :message (str "Take command failed: " (.getMessage e)),
-                   :context {:command "take", :args args}}))
+              :message (str "Jira command failed: " (.getMessage e)),
+              :context {:command "jira", :args args}}))
     "doctor" (try {:success true, :result ((:doctor command-registry))}
                   (catch Exception e
                     {:error :command-failed,
@@ -210,8 +192,7 @@
     {:error :unknown-command,
      :message (str "Unknown command: " command),
      :context {:available-commands ["help" "log" "l" "pipe" "start-day" "sd"
-                                    "quick-story" "qs" "inspect-ticket" "take"
-                                    "doctor" "init-prompt"],
+                                    "jira" "doctor" "init-prompt"],
                :action :show-help}}))
 
 (defn -main

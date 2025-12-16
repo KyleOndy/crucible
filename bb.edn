@@ -111,8 +111,6 @@
        :task (if-let [ticket (first *command-line-args*)]
                (shell (str "bb crucible work-on " ticket))
                (println "Usage: bb work-on <ticket-id>"))},
-    qs {:doc "Create a quick Jira story (alias for: crucible quick-story)",
-        :task (apply shell "bb" "crucible" "qs" *command-line-args*)},
     sd
       {:doc
          "Start your day with enhanced context (alias for: crucible start-day)",
