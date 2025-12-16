@@ -348,6 +348,60 @@
 ;; Re-export from doctor namespace for backward compatibility
 (def doctor-command doctor/doctor-command)
 
+(defn take-command
+  "Take ownership of a Jira ticket: assign to self and add to current sprint"
+  [args]
+  (let [ticket-id (first args)]
+    ;; Validate ticket-id argument
+    (when-not ticket-id
+      (println "Error: ticket ID required")
+      (println "Usage: crucible take TICKET-123")
+      (System/exit 1))
+    ;; Load config
+    (let [config (config/load-config)
+          jira-config (:jira config)]
+      ;; Validate Jira configuration
+      (when-not (:base-url jira-config)
+        (println "Error: Jira configuration missing")
+        (println "Please set CRUCIBLE_JIRA_URL or configure in crucible.edn")
+        (System/exit 1))
+      (println (str "Taking ticket: " ticket-id "..."))
+      ;; Get current user's accountId
+      (let [user-info (jira/get-user-info jira-config)]
+        (when-not user-info
+          (println "Error: Failed to get current user information")
+          (System/exit 1))
+        (let [account-id (:accountId user-info)
+              display-name (:displayName user-info)
+              email (:emailAddress user-info)
+              ;; Update ticket assignee
+              update-result (jira/update-issue jira-config
+                                               ticket-id
+                                               {:assignee {:accountId account-id}})]
+          (if-not (:success update-result)
+            (do (println (str "Error: Failed to assign ticket - "
+                              (:error update-result)))
+                (System/exit 1))
+            (println (str "✓ Assigned to: "
+                          display-name
+                          (when email (str " <" email ">")))))
+          ;; Detect current sprint
+          (let [sprint-info (jira/get-current-sprint-info jira-config)]
+            (if sprint-info
+              (let [sprint-id (:id sprint-info)
+                    sprint-name (:name sprint-info)
+                    add-result (jira/add-issue-to-sprint jira-config
+                                                         sprint-id
+                                                         ticket-id)]
+                (if add-result
+                  (println (str "✓ Added to sprint: " sprint-name))
+                  (println (str "⚠ Warning: Failed to add ticket to sprint: "
+                                sprint-name))))
+              (println "⚠ No active sprint found - ticket not added to sprint")))
+          ;; Print ticket URL
+          (when-let [base-url (:base-url jira-config)]
+            (println (str "URL: " base-url "/browse/" ticket-id))))))))
+
 (defn init-prompt-command
   "Initialize AI prompts by copying default templates to user workspace"
   [_args]

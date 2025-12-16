@@ -272,6 +272,7 @@
   {:pipe commands/pipe-command,
    :quick-story quick-story-command,
    :inspect-ticket commands/inspect-ticket-command,
+   :take commands/take-command,
    :doctor commands/doctor-command,
    :init-prompt commands/init-prompt-command})
 

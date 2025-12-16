@@ -1,6 +1,7 @@
 (ns lib.jira.tickets
   "Jira ticket operations and data formatting"
-  (:require [clojure.string :as str]
+  (:require [cheshire.core :as json]
+            [clojure.string :as str]
             [lib.jira.auth :as jira-auth]))
 
 (defn parse-ticket-id
@@ -80,3 +81,17 @@
      :reporter (get-in reporter [:displayName]),
      :priority (get-in priority [:name]),
      :type (get-in issuetype [:name])}))
+
+(defn update-issue
+  "Update fields on an existing Jira issue"
+  [jira-config issue-key fields]
+  (let [response (jira-auth/jira-request jira-config
+                                         :put
+                                         (str "/issue/" issue-key)
+                                         {:body (json/generate-string
+                                                  {:fields fields})})]
+    (if (= 204 (:status response))
+      {:success true}
+      {:success false,
+       :error (get-in response [:body :message] "Update failed"),
+       :status (:status response)})))
