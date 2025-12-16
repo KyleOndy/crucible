@@ -1,9 +1,19 @@
 {
   "permissions": {
     "allow": [
-      "mcp__clojure-mcp__*",
       "Bash(bb:*)",
-      "mcp__clojure"
+    ],
+    "deny": [
+      "Write",
+      "Read",
+      "Task",
+      "Edit",
+      "mcp__clojure-mcp__LS",
+      "mcp__clojure-mcp__grep",
+      "mcp__clojure-mcp__glob_files",
+      "mcp__clojure-mcp__bash",
+      "mcp__clojure-mcp__think",
+      "mcp__clojure-mcp__scratch_pad"
     ]
   },
   "hooks": {
