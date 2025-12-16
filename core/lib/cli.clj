@@ -1,7 +1,9 @@
 (ns lib.cli
   "CLI infrastructure for command parsing, help text, and dispatch"
   (:require [clojure.string :as str]
+            [lib.commands.config :as config-commands]
             [lib.commands.jira :as jira-commands]
+            [lib.commands.log :as log-commands]
             [lib.config :as config]
             [lib.daily-log :as daily-log]
             [lib.jira :as jira]))
@@ -14,11 +16,9 @@
        "Commands:\n"
        "  help              Show this help\n"
        "  doctor            System health check\n"
-       "  init-prompt       Initialize AI prompt template\n"
-       "  jira              Jira operations (use 'crucible jira help' for details)\n"
-       "  l                 Open daily log\n"
-       "  sd                Start day (enhanced log)\n"
-       "  pipe [command]    Pipe stdin to log\n\n"
+       "  config            Configuration (use 'crucible config help')\n"
+       "  jira              Jira operations (use 'crucible jira help')\n"
+       "  log               Daily logging (use 'crucible log help')\n\n"
        "Debug Options:\n"
        "  --debug           Enable all debug modes\n"
        "  --debug-ai        Debug AI API calls\n"
@@ -138,39 +138,18 @@
     "help" {:success true,
             :result :help-displayed,
             :side-effect (println (help-text))}
-    ("log" "l")
-      (let [result (cond
-                     ;; Shorthand 'l' with args goes directly to relative
-                     ;; date
-                     (and (= command "l") (seq args))
-                       (daily-log/open-log-for-relative-date (first args))
-                     ;; Shorthand 'l' without args opens today's log
-                     (= command "l") (daily-log/open-daily-log)
-                     ;; Full 'log' command without args opens today's log
-                     (nil? (first args)) (daily-log/open-daily-log)
-                     ;; Full 'log daily' with optional date arg
-                     (= (first args) "daily")
-                       (if (seq (rest args))
-                         (daily-log/open-log-for-relative-date (second args))
-                         (daily-log/open-daily-log))
-                     ;; Unknown subcommand
-                     :else {:error :unknown-subcommand,
-                            :message (str "Unknown log subcommand: "
-                                          (first args)),
-                            :context {:action :exit-with-error}})]
-        ;; Return error for caller to handle
-        (if (:error result) result {:success true, :result result}))
-    "pipe" (try {:success true, :result (apply (:pipe command-registry) args)}
-                (catch Exception e
-                  {:error :command-failed,
-                   :message (str "Pipe command failed: " (.getMessage e)),
-                   :context {:command "pipe", :args args}}))
-    ("start-day" "sd")
-      (try {:success true, :result (daily-log/start-day-command)}
+    "log"
+      (try (log-commands/log-command args)
            (catch Exception e
              {:error :command-failed,
-              :message (str "Start day command failed: " (.getMessage e)),
-              :context {:command "start-day"}}))
+              :message (str "Log command failed: " (.getMessage e)),
+              :context {:command "log", :args args}}))
+    "config"
+      (try (config-commands/config-command args)
+           (catch Exception e
+             {:error :command-failed,
+              :message (str "Config command failed: " (.getMessage e)),
+              :context {:command "config", :args args}}))
     "jira"
       (try (jira-commands/jira-command args (:quick-story command-registry))
            (catch Exception e
@@ -182,17 +161,10 @@
                     {:error :command-failed,
                      :message (str "Doctor command failed: " (.getMessage e)),
                      :context {:command "doctor"}}))
-    "init-prompt"
-      (try {:success true, :result ((:init-prompt command-registry) args)}
-           (catch Exception e
-             {:error :command-failed,
-              :message (str "Init prompt command failed: " (.getMessage e)),
-              :context {:command "init-prompt", :args args}}))
     ;; Unknown command
     {:error :unknown-command,
      :message (str "Unknown command: " command),
-     :context {:available-commands ["help" "log" "l" "pipe" "start-day" "sd"
-                                    "jira" "doctor" "init-prompt"],
+     :context {:available-commands ["help" "config" "jira" "log" "doctor"],
                :action :show-help}}))
 
 (defn -main
