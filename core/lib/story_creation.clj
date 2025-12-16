@@ -99,10 +99,90 @@
                                  (:gateway-url ai-config)))]
     (if ai-enabled (ai/enhance-content initial-data ai-config) initial-data)))
 
+(defn prompt-user-action
+  "Prompt user for next action in iterative workflow"
+  [edited-data original-data history]
+  (let [content-changed? (not= (:description edited-data)
+                               (:description original-data))
+        can-revert? (> (count history) 1)]
+    (println (if content-changed?
+               "Content modified. Next action:"
+               "No changes detected. Next action:"))
+    (println "[r] Resubmit to AI for further enhancement")
+    (println "[d] Done - create Jira ticket with current content")
+    (println "[e] Edit again in editor")
+    (when can-revert? (println (str "[p] Revert to previous version")))
+    (println "[q] Quit without creating ticket")
+    (print (str "Choice (" (if can-revert? "r/d/e/p/q" "r/d/e/q") "): "))
+    (flush)
+    (let [choice (str/lower-case (str/trim (read-line)))]
+      (case choice
+        "r" :resubmit
+        "d" :done
+        "e" :edit-again
+        "p" (if can-revert?
+              :revert-previous
+              (do (println "Invalid choice, please try again.")
+                  (recur edited-data original-data history)))
+        "q" :quit
+        (do (println "Invalid choice, please try again.")
+            (recur edited-data original-data history))))))
+
+(defn iterative-enhancement
+  "Handle iterative AI enhancement with editor loop"
+  [initial-data flags ai-config]
+  (loop [current-data initial-data
+         iteration 1
+         last-ai-data nil
+         history [initial-data]]
+    (let [;; AI enhance if iteration > 1 or initial AI requested
+          should-enhance-ai? (or (> iteration 1)
+                                 (:ai flags)
+                                 (:ai-only flags)
+                                 (:enabled ai-config false))
+          enhanced-data (if (and should-enhance-ai? (:gateway-url ai-config))
+                          (ai/enhance-content current-data ai-config iteration)
+                          current-data)
+          ;; Open in editor with iteration context - use ticket-editor for
+          ;; now
+          editor-result (ticket-editor/open-ticket-editor (:title enhanced-data)
+                                                          (:description
+                                                            enhanced-data))
+          ;; Handle editor result
+          edited-data (if (:success editor-result)
+                        (:result editor-result)
+                        {:error :editor-failed,
+                         :message "Editor operation failed",
+                         :context editor-result})]
+      (if (:error edited-data)
+        ;; Return editor error
+        edited-data
+        ;; Prompt user for next action
+        (let [;; Add edited version to history if it's different
+              new-history (if (not= edited-data (last history))
+                            (conj history edited-data)
+                            history)
+              user-choice
+                (prompt-user-action edited-data enhanced-data new-history)]
+          (case user-choice
+            :resubmit
+              (recur edited-data (inc iteration) enhanced-data new-history)
+            :edit-again (recur current-data iteration last-ai-data history)
+            :revert-previous (let [previous-version (nth history
+                                                         (- (count history) 2))]
+                               (println "\n✓ Reverted to previous version\n")
+                               (recur previous-version
+                                      iteration
+                                      nil
+                                      (subvec history 0 (dec (count history)))))
+            :done {:success true, :result edited-data}
+            :quit {:error :user-cancelled,
+                   :message "User cancelled iteration"}))))))
+
 (defn handle-ai-review
   "Handle AI review editor for enhanced content"
   [initial-data enhanced-data flags]
-  (let [{:keys [editor ai-only debug debug-ai no-review]} flags
+  (let [{:keys [ai-only debug debug-ai no-review]} flags
         ai-enhanced (not= initial-data enhanced-data)
         debug-mode (or debug debug-ai)]
     (when (and ai-enhanced (not= initial-data enhanced-data) debug-mode)

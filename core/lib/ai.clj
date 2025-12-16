@@ -2,6 +2,7 @@
   "Simple AI client for content enhancement via SMG gateway"
   (:require [babashka.http-client :as http]
             [cheshire.core :as json]
+            [clojure.java.io :as io]
             [clojure.string :as str]))
 
 (def default-response-paths
@@ -13,7 +14,75 @@
    [:response :content] ; Another generic format
    [:message :content] ; Simple message format
    [:text] ; Direct text
-   [:content]]) ; Direct content
+   [:content]])
+
+(defn load-prompt-file
+  "Load a prompt from a file, checking workspace first then app defaults.
+   Returns nil if file doesn't exist in either location."
+  [prompt-type config]
+  (let [filename (case prompt-type
+                   :ticket-creation "ticket-creation.txt"
+                   :ticket-refinement "ticket-refinement.txt"
+                   nil)]
+    (when filename
+      (let [;; First try workspace prompts dir (from config)
+            workspace-prompts-dir (get-in config [:workspace :prompts-dir])
+            workspace-path (when workspace-prompts-dir
+                             (str workspace-prompts-dir "/" filename))
+            ;; Fallback to app defaults in core/prompts/
+            app-default-path (str "core/prompts/" filename)
+            ;; Try workspace first, then app default
+            file-path
+              (cond (and workspace-path (.exists (io/file workspace-path)))
+                      workspace-path
+                    (.exists (io/file app-default-path)) app-default-path
+                    :else nil)]
+        (when file-path
+          (try (when (:debug config)
+                 (println (str "Loading prompt from: " file-path)))
+               (slurp file-path)
+               (catch Exception e
+                 (when (:debug config)
+                   (println (str "Warning: Failed to load prompt file: "
+                                 file-path))
+                   (println (str "Error: " (.getMessage e))))
+                 nil)))))))
+
+(defn get-prompt
+  "Get prompt for the given iteration from prompt files.
+   Checks workspace prompts dir first, then falls back to core/prompts/."
+  [iteration-number config]
+  (let [prompt-type
+          (if (= iteration-number 1) :ticket-creation :ticket-refinement)
+        ;; Load from file (checks workspace then core/prompts/)
+        file-prompt (load-prompt-file prompt-type config)]
+    (when (:debug config)
+      (println (str "\n=== DEBUG: Prompt Selection ==="))
+      (println (str "Iteration: " iteration-number))
+      (println (str "Prompt type: " (name prompt-type)))
+      (if file-prompt
+        (println (str "Prompt loaded successfully (length: "
+                      (count file-prompt)
+                      " chars)"))
+        (println "WARNING: No prompt file found!"))
+      (println "==============================\n"))
+    (when-not file-prompt
+      (throw (ex-info (str "No prompt file found for " (name prompt-type))
+                      {:type :missing-prompt,
+                       :prompt-type prompt-type,
+                       :workspace-dir (get-in config [:workspace :prompts-dir]),
+                       :searched-locations
+                         [(str (get-in config [:workspace :prompts-dir])
+                               "/"
+                               (case prompt-type
+                                 :ticket-creation "ticket-creation.txt"
+                                 :ticket-refinement "ticket-refinement.txt"))
+                          (str "core/prompts/"
+                               (case prompt-type
+                                 :ticket-creation "ticket-creation.txt"
+                                 :ticket-refinement
+                                   "ticket-refinement.txt"))]})))
+    file-prompt)) ; Direct content
 
 (defn substitute-template-vars
   "Replace template variables in a string with actual values"
@@ -253,105 +322,106 @@
        :message (str "AI call failed: " (.getMessage e))})))
 
 (defn enhance-content
-  "Send content to AI gateway for enhancement using Jira ticket format"
-  [{:keys [title description]} ai-config]
-  (when-not (and title (string? title))
-    (throw (ex-info "Title must be a non-empty string"
-                    {:type :invalid-input, :value title})))
-  (when-not (map? ai-config)
-    (throw (ex-info "AI config must be a map"
-                    {:type :invalid-input, :value ai-config})))
-  (when (:debug ai-config) (println "Enhancing content with AI..."))
-  ;; Build Jira-specific prompt from title and description
-  (let [vars {:prompt
-                (:prompt
-                  ai-config
-                  "Enhance this Jira ticket for clarity and professionalism."),
-              :title title,
-              :description (or description ""),
-              :title_and_description (str "Title: "
-                                          title
-                                          (when (not (str/blank? description))
-                                            (str "\nDescription: "
-                                                 description)))}
-        template (:message-template ai-config)
-        ;; Build the enhancement prompt using the message template
-        messages (if template
-                   (build-messages-from-template template vars)
-                   ;; Fallback to simple prompt if no template
-                   [{:role "user",
-                     :content (str (:prompt vars)
-                                   "\n\n"
-                                   (:title_and_description vars))}])
-        ;; Create a simple prompt string from the messages (take the last
-        ;; user message)
-        user-content (->> messages
-                          (filter #(= "user" (:role %)))
-                          last
-                          :content)
-        prompt (or user-content
-                   (str (:prompt vars) "\n\n" (:title_and_description vars)))
-        ;; Call the core AI function
-        result (call-ai-model prompt ai-config)]
-    (if (:success result)
-      ;; Parse the response for ticket enhancement
-      (let [content-text (:content result)
-            _ (when (:debug ai-config)
-                (println "\n=== DEBUG: Content Parsing ===")
-                (println (str "Raw AI content: " (pr-str content-text)))
-                (println "Attempting to parse response..."))
-            enhanced
-              (cond
-                ;; Content was successfully parsed as structured data
-                (map? content-text)
-                  (do (when (:debug ai-config)
-                        (println "Using parsed structured content:")
-                        (println (json/generate-string content-text
-                                                       {:pretty true})))
-                      {:title (or (:title content-text)
-                                  (:enhanced_title content-text)
-                                  title),
-                       :description (or (:description content-text)
-                                        (:enhanced_description content-text)
-                                        description)})
-                ;; Content is a string - use as enhanced description
-                (string? content-text)
-                  (do
-                    (when (:debug ai-config)
-                      (println "Using string content as enhanced description"))
-                    {:title title, :description (or content-text description)})
-                ;; No content received - use original
-                :else (do (when (:debug ai-config)
-                            (println
-                              "No content received from AI - using original"))
-                          {:title title, :description description}))
-            _ (when (:debug ai-config)
-                (println "\n--- Final Enhancement Result ---")
-                (println (str "Original title: " (pr-str title)))
-                (println (str "Enhanced title: " (pr-str (:title enhanced))))
-                (println (str "Title changed: " (not= title (:title enhanced))))
-                (println (str "Original description: " (pr-str description)))
-                (println (str "Enhanced description: "
-                              (pr-str (:description enhanced))))
-                (println (str "Description changed: "
-                              (not= description (:description enhanced))))
-                (println "===============================\n"))]
-        enhanced)
-      ;; Handle errors - print error and return original content
-      (do (case (:error result)
-            :unauthorized
-              (println
-                "AI authentication failed - check your API key configuration")
-            :timeout (println "AI gateway timeout, using original content")
-            :rate-limited (println
-                            "AI gateway rate limited, using original content")
-            (println (:message result)))
-          (when (:debug ai-config)
-            (println "\n=== DEBUG: AI Error - Using Original Content ===")
-            (println (str "Error type: " (:error result)))
-            (println (str "Error message: " (:message result)))
-            (println "================================================\n"))
-          {:title title, :description description}))))
+  "Send content to AI gateway for enhancement using Jira ticket format.
+   iteration-number: defaults to 1 for ticket creation, use 2+ for refinement"
+  ([ticket ai-config] (enhance-content ticket ai-config 1))
+  ([{:keys [title description]} ai-config iteration-number]
+   (when-not (and title (string? title))
+     (throw (ex-info "Title must be a non-empty string"
+                     {:type :invalid-input, :value title})))
+   (when-not (map? ai-config)
+     (throw (ex-info "AI config must be a map"
+                     {:type :invalid-input, :value ai-config})))
+   (when (:debug ai-config) (println "Enhancing content with AI..."))
+   ;; Get iteration-aware prompt
+   (let [prompt-text (get-prompt iteration-number ai-config)
+         vars {:prompt prompt-text,
+               :title title,
+               :description (or description ""),
+               :title_and_description (str "Title: "
+                                           title
+                                           (when (not (str/blank? description))
+                                             (str "\nDescription: "
+                                                  description)))}
+         template (:message-template ai-config)
+         ;; Build the enhancement prompt using the message template
+         messages (if template
+                    (build-messages-from-template template vars)
+                    ;; Fallback to simple prompt if no template
+                    [{:role "user",
+                      :content (str prompt-text
+                                    "\n\n"
+                                    (:title_and_description vars))}])
+         ;; Create a simple prompt string from the messages (take the last
+         ;; user message)
+         user-content (->> messages
+                           (filter #(= "user" (:role %)))
+                           last
+                           :content)
+         prompt (or user-content
+                    (str prompt-text "\n\n" (:title_and_description vars)))
+         ;; Call the core AI function
+         result (call-ai-model prompt ai-config)]
+     (if (:success result)
+       ;; Parse the response for ticket enhancement
+       (let [content-text (:content result)
+             _ (when (:debug ai-config)
+                 (println "\n=== DEBUG: Content Parsing ===")
+                 (println (str "Raw AI content: " (pr-str content-text)))
+                 (println "Attempting to parse response..."))
+             enhanced
+               (cond
+                 ;; Content was successfully parsed as structured data
+                 (map? content-text)
+                   (do (when (:debug ai-config)
+                         (println "Using parsed structured content:")
+                         (println (json/generate-string content-text
+                                                        {:pretty true})))
+                       {:title (or (:title content-text)
+                                   (:enhanced_title content-text)
+                                   title),
+                        :description (or (:description content-text)
+                                         (:enhanced_description content-text)
+                                         description)})
+                 ;; Content is a string - use as enhanced description
+                 (string? content-text)
+                   (do
+                     (when (:debug ai-config)
+                       (println "Using string content as enhanced description"))
+                     {:title title, :description (or content-text description)})
+                 ;; No content received - use original
+                 :else (do (when (:debug ai-config)
+                             (println
+                               "No content received from AI - using original"))
+                           {:title title, :description description}))
+             _ (when (:debug ai-config)
+                 (println "\n--- Final Enhancement Result ---")
+                 (println (str "Original title: " (pr-str title)))
+                 (println (str "Enhanced title: " (pr-str (:title enhanced))))
+                 (println (str "Title changed: "
+                               (not= title (:title enhanced))))
+                 (println (str "Original description: " (pr-str description)))
+                 (println (str "Enhanced description: "
+                               (pr-str (:description enhanced))))
+                 (println (str "Description changed: "
+                               (not= description (:description enhanced))))
+                 (println "===============================\n"))]
+         enhanced)
+       ;; Handle errors - print error and return original content
+       (do (case (:error result)
+             :unauthorized
+               (println
+                 "AI authentication failed - check your API key configuration")
+             :timeout (println "AI gateway timeout, using original content")
+             :rate-limited (println
+                             "AI gateway rate limited, using original content")
+             (println (:message result)))
+           (when (:debug ai-config)
+             (println "\n=== DEBUG: AI Error - Using Original Content ===")
+             (println (str "Error type: " (:error result)))
+             (println (str "Error message: " (:message result)))
+             (println "================================================\n"))
+           {:title title, :description description})))))
 
 (defn test-gateway
   "Test AI gateway connectivity and authentication"
