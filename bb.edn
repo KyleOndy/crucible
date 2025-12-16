@@ -102,21 +102,11 @@
     crucible {:doc "Main Crucible CLI dispatcher",
               :task (load-file "core/bin/crucible.clj")},
     ;; Convenience aliases for common commands
-    l {:doc "Open daily log (alias for: crucible l)",
-       :task (apply shell "bb" "crucible" "l" *command-line-args*)},
-    pipe {:doc "Pipe stdin to daily log (alias for: crucible pipe)",
-          :task (apply shell "bb" "crucible" "pipe" *command-line-args*)},
     work-on
       {:doc "Start working on a ticket (alias for: crucible work-on <ticket>)",
        :task (if-let [ticket (first *command-line-args*)]
                (shell (str "bb crucible work-on " ticket))
                (println "Usage: bb work-on <ticket-id>"))},
-    qs {:doc "Create a quick Jira story (alias for: crucible quick-story)",
-        :task (apply shell "bb" "crucible" "qs" *command-line-args*)},
-    sd
-      {:doc
-         "Start your day with enhanced context (alias for: crucible start-day)",
-       :task (shell "bb crucible start-day")},
     doctor {:doc
               "Comprehensive system health check (alias for: crucible doctor)",
             :task (shell "bb crucible doctor")},
