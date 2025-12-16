@@ -352,26 +352,32 @@
   "Initialize AI prompts by copying default templates to user workspace"
   [_args]
   (let [config (config/load-config)
-        workspace-config (:workspace config)
-        ;; Use the root-dir directly from workspace config
-        root-dir (config/expand-path (or (:root-dir workspace-config) "."))
-        ;; Default prompts directory to "prompts" if not specified
-        prompts-dir-name (or (:prompts-dir workspace-config) "prompts")
-        prompts-dir (fs/path root-dir prompts-dir-name)
+        ;; Get the expanded prompts directory path from config
+        ;; This is already expanded by expand-workspace-paths to <root-dir>/prompts
+        prompts-dir (get-in config [:workspace :prompts-dir])
 
-        ;; Define both prompt files
-        prompt-files [{:name "ticket-creation.txt"
-                       :desc "Initial ticket creation and formatting"}
-                      {:name "ticket-refinement.txt"
-                       :desc "Iterative ticket refinement and polish"}]
+        ;; Define prompt files and documentation
+        files-to-copy [{:name "ticket-creation.txt"
+                        :desc "Initial ticket creation and formatting"}
+                       {:name "ticket-refinement.txt"
+                        :desc "Iterative ticket refinement and polish"}
+                       {:name "README.md"
+                        :desc "Prompt system documentation"}]
 
         ;; Build source and target paths
         file-pairs (map (fn [{:keys [name]}]
                           {:name name
                            :source (fs/path "core" "prompts" name)
                            :target (fs/path prompts-dir name)})
-                        prompt-files)]
+                        files-to-copy)]
     (try
+      ;; Validate configuration
+      (when-not prompts-dir
+        (println
+         (config/format-error
+          "Workspace prompts directory not configured. Check your config file."))
+        (System/exit 1))
+
       ;; Check if all source templates exist
       (doseq [{:keys [name source]} file-pairs]
         (when-not (fs/exists? source)
@@ -409,7 +415,7 @@
       (println)
       (println "Templates copied to:")
       (println (str "  " prompts-dir "/"))
-      (doseq [{:keys [name]} prompt-files]
+      (doseq [{:keys [name]} files-to-copy]
         (println (str "    - " name)))
       (println)
       (println "These prompts are used automatically by the ticket creation system.")
@@ -417,7 +423,10 @@
       (println "  • ticket-creation.txt: Initial formatting (iteration 1)")
       (println "  • ticket-refinement.txt: Polish and corrections (iterations 2+)")
       (println)
-      (println "See prompts/README.md for detailed documentation.")
+      (println "See README.md in the prompts directory for detailed documentation.")
+      (println)
+      (println "The prompts directory can be customized in your config:")
+      (println (str "  {:workspace {:prompts-dir \"" prompts-dir "\"}}"))
 
       (catch Exception e
         (println (config/format-error (str "Failed to initialize AI prompts: "
