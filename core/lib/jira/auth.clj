@@ -50,7 +50,10 @@
       (debug-log "Response body:" body))))
 
 (defn jira-request
-  "Make an authenticated request to Jira API"
+  "Make an authenticated request to Jira API.
+   Returns response with :status and :body keys.
+   For error responses (status >= 400), body contains {:error :api-error, :status N, :message text}
+   For success responses, body is parsed JSON or {:error :invalid-json, ...} if parsing fails"
   [{:keys [base-url username api-token debug], :as jira-config} method path &
    [opts]]
   (let [url (str base-url "/rest/api/3" path)
@@ -66,24 +69,55 @@
                      :post (http/post url request-opts)
                      :put (http/put url request-opts)
                      :delete (http/delete url request-opts))
+          status (:status response)
+          ;; Handle error responses (4xx, 5xx) differently from success
           parsed-response
-            (update response :body #(when % (json/parse-string % true)))]
+            (if (and status (>= status 400))
+              ;; Error response - keep raw body text, don't try to parse
+              ;; JSON
+              (update response
+                      :body
+                      (fn [body]
+                        (when body
+                          {:error :api-error,
+                           :status status,
+                           :message (if (string? body)
+                                      body
+                                      (str "HTTP " status " error"))})))
+              ;; Success response - parse JSON
+              (update response
+                      :body
+                      (fn [body]
+                        (when body
+                          (try (json/parse-string body true)
+                               (catch Exception e
+                                 {:error :invalid-json,
+                                  :message (.getMessage e),
+                                  :body-preview
+                                    (subs body 0 (min 200 (count body)))}))))))]
       (when debug (log-response-debug response parsed-response))
       parsed-response)))
 
 (defn test-connection
-  "Test Jira connection and authentication"
+  "Test Jira connection and authentication.
+   Returns {:success true, :message text} on success
+   or {:success false, :message text, :status N} on failure"
   [jira-config]
-  (let [response (jira-request jira-config :get "/myself")]
-    (if (= 200 (:status response))
+  (let [response (jira-request jira-config :get "/myself")
+        status (:status response)
+        body (:body response)]
+    (if (= 200 status)
       {:success true,
        :message (str "Successfully connected as: "
-                     (get-in response [:body :displayName]))}
+                     (get body :displayName "Unknown User"))}
+      ;; Error response - body now contains {:error :api-error, :message
+      ;; text}
       {:success false,
        :message (str "Connection failed: "
-                     (or (get-in response [:body :message])
-                         (:reason-phrase response))),
-       :status (:status response)})))
+                     (or (get body :message)
+                         (:reason-phrase response)
+                         (str "HTTP " status " error"))),
+       :status status})))
 
 (defn get-user-info
   "Get current user information"

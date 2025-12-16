@@ -34,6 +34,9 @@
 ;; Re-export from tickets namespace for backward compatibility
 (def format-ticket-summary jira-tickets/format-ticket-summary)
 
+;; Re-export from tickets namespace for backward compatibility
+(def update-issue jira-tickets/update-issue)
+
 ;; Note: get-boards-for-project is private in sprints namespace - use
 ;; find-sprints instead
 

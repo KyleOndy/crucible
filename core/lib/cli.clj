@@ -14,6 +14,7 @@
        "  doctor            System health check\n"
          "  init-prompt       Initialize AI prompt template\n"
        "  inspect-ticket <id> View ticket fields\n"
+       "  take <id>         Assign ticket to self and add to sprint\n"
          "  l                 Open daily log\n"
        "  sd                Start day (enhanced log)\n"
          "  pipe [command]    Pipe stdin to log\n"
@@ -189,6 +190,11 @@
              {:error :command-failed,
               :message (str "Inspect ticket command failed: " (.getMessage e)),
               :context {:command "inspect-ticket", :args args}}))
+    "take" (try {:success true, :result ((:take command-registry) args)}
+                (catch Exception e
+                  {:error :command-failed,
+                   :message (str "Take command failed: " (.getMessage e)),
+                   :context {:command "take", :args args}}))
     "doctor" (try {:success true, :result ((:doctor command-registry))}
                   (catch Exception e
                     {:error :command-failed,
@@ -204,8 +210,8 @@
     {:error :unknown-command,
      :message (str "Unknown command: " command),
      :context {:available-commands ["help" "log" "l" "pipe" "start-day" "sd"
-                                    "quick-story" "qs" "inspect-ticket" "doctor"
-                                    "init-prompt"],
+                                    "quick-story" "qs" "inspect-ticket" "take"
+                                    "doctor" "init-prompt"],
                :action :show-help}}))
 
 (defn -main
