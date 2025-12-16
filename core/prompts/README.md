@@ -9,11 +9,13 @@ This directory contains the AI prompts used for ticket creation and refinement i
 Used for the **first AI enhancement** when creating a ticket with `bb crucible quick-story` (or `qs`).
 
 **Purpose:**
+
 - Transform raw input into professional Jira ticket format
 - Expand terse descriptions into clear, actionable requirements
 - Structure and clarify the ticket content
 
 **When it's used:**
+
 - First iteration in `--iterate` mode
 - Single-pass enhancement without `--iterate` flag
 
@@ -22,11 +24,13 @@ Used for the **first AI enhancement** when creating a ticket with `bb crucible q
 Used for **subsequent iterations** (2+) when using the `--iterate` flag.
 
 **Purpose:**
+
 - Polish spelling, grammar, and formatting
 - Fix obvious errors and typos
 - Preserve all user content and changes
 
 **When it's used:**
+
 - Second and later iterations in `--iterate` mode
 - After the user has edited the AI-enhanced ticket
 
@@ -97,6 +101,7 @@ bb crucible init-prompt
 ```
 
 This copies both prompt templates from `core/prompts/` to your workspace `prompts/` directory:
+
 - `ticket-creation.txt` - Used for iteration 1
 - `ticket-refinement.txt` - Used for iterations 2+
 
@@ -105,11 +110,13 @@ The prompts are automatically used by the ticket creation system, so you can edi
 ### Template vs. Active Prompts
 
 **Template Prompts** (`core/prompts/`):
+
 - Default templates shipped with Crucible
 - Part of the codebase, not user-editable
 - Used as the source for `init-prompt` command
 
 **Active Prompts** (`./prompts/`):
+
 - Your customized working prompts
 - Automatically loaded by the AI enhancement system
 - Can be modified without affecting the codebase
@@ -189,27 +196,32 @@ If the AI isn't producing the correct format:
 ### Good Input → Output Examples
 
 **Input:**
+
 ```
 Fix login bug
 ```
 
 **After ticket-creation.txt:**
+
 ```
 Title: Fix login authentication bug
 Description: Users are unable to log in to the system. Investigate and resolve the authentication issue affecting user access.
 ```
 
 **User edits (adds specifics):**
+
 ```
 Title: Fix login authentication bug on Safari browser
 Description: Users on Safari 17+ are unable to log in due to cookie handling issue. Investigate and resolve the authentication issue.
 ```
 
 **After ticket-refinement.txt:**
+
 ```
 Title: Fix login authentication bug on Safari browser
 Description: Users on Safari 17+ are unable to log in due to cookie handling issue. Investigate and resolve the authentication issue.
 ```
+
 *(Note: refinement only fixes errors, preserves user additions)*
 
 ## Version History
