@@ -19,7 +19,6 @@
 (def get-env-override core/get-env-override)
 (def apply-env-overrides core/apply-env-overrides)
 (def expand-workspace-paths core/expand-workspace-paths)
-(def normalize-sprint-config core/normalize-sprint-config)
 (def resolve-prompt-file-path core/resolve-prompt-file-path)
 (def load-prompt-file core/load-prompt-file)
 (def resolve-prompt-files core/resolve-prompt-files)
@@ -33,7 +32,6 @@
 (def format-pass-error-message validation/format-pass-error-message)
 (def resolve-pass-value validation/resolve-pass-value)
 (def resolve-pass-references validation/resolve-pass-references)
-(def validate-jira-config validation/validate-jira-config)
 (def print-config-error validation/print-config-error)
 (def apply-debug-flags validation/apply-debug-flags)
 
@@ -65,5 +63,4 @@
       core/apply-env-overrides
       validation/resolve-pass-references
       core/expand-workspace-paths
-      core/normalize-sprint-config
       core/resolve-prompt-files))

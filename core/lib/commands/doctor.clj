@@ -3,8 +3,7 @@
   (:require [babashka.process :as process]
             [clojure.string :as str]
             [lib.ai :as ai]
-            [lib.config :as config]
-            [lib.jira :as jira]))
+            [lib.config :as config]))
 
 ;; Status level configuration
 
@@ -93,14 +92,10 @@
   "Check that required configuration values are present in final loaded config.
    Returns a vector of maps with :level :category :message keys."
   [config]
-  (let [missing-values
-          (cond-> []
-            (not (get-in config [:jira :base-url])) (conj "jira.base-url")
-            (not (get-in config [:jira :username])) (conj "jira.username")
-            (not (get-in config [:jira :api-token])) (conj "jira.api-token")
-            (not (get-in config [:workspace :root-dir])) (conj
-                                                           "workspace.root-dir")
-            (not (:editor config)) (conj "editor"))
+  (let [missing-values (cond-> []
+                         (not (get-in config [:workspace :root-dir]))
+                           (conj "workspace.root-dir")
+                         (not (:editor config)) (conj "editor"))
         message (if (empty? missing-values)
                   "All required configuration present"
                   (str "Missing required config: "
@@ -151,79 +146,6 @@
                                                " (missing)")})
                            (:missing-list workspace-check))]
     (concat base-statuses missing-statuses)))
-
-(defn- check-jira-connection
-  "Check Jira connection and return status information.
-   Returns a vector of maps with :level :category :message keys."
-  [jira-config]
-  (if (and (:base-url jira-config)
-           (:username jira-config)
-           (:api-token jira-config))
-    (let [conn-result (jira/test-connection jira-config)
-          base-status {:level (if (:success conn-result) :ok :error),
-                       :category "Jira",
-                       :message (:message conn-result)}
-          project-status (when (and (:success conn-result)
-                                    (:default-project jira-config))
-                           {:level :ok,
-                            :category "Jira",
-                            :message (str "Default project "
-                                          (:default-project jira-config)
-                                          " configured")})]
-      (if project-status [base-status project-status] [base-status]))
-    [{:level :error,
-      :category "Jira",
-      :message "Missing configuration (base-url, username, or api-token)"}]))
-
-(defn- check-sprint-information
-  "Check current sprint information and return status information.
-   Returns a vector of maps with :level :category :message keys."
-  [jira-config]
-  (when (and (:base-url jira-config)
-             (:username jira-config)
-             (:api-token jira-config))
-    (try
-      (if-let [sprint-info (jira/get-current-sprint-info jira-config)]
-        (let [base-statuses [{:level :ok,
-                              :category "Sprint",
-                              :message (str "Active sprint: "
-                                            (:name sprint-info)
-                                            " (ID: "
-                                            (:id sprint-info)
-                                            ")")}
-                             {:level :info,
-                              :category "Sprint",
-                              :message (str "Days remaining: "
-                                            (:days-remaining sprint-info))}
-                             {:level :info,
-                              :category "Sprint",
-                              :message (str "Assigned tickets: "
-                                            (count (:assigned-tickets
-                                                     sprint-info)))}]
-              debug-status (when (:debug jira-config)
-                             {:level :info,
-                              :category "Sprint",
-                              :message (str "JQL Query: " (:jql sprint-info))})
-              filter-status
-                (let [exclude-statuses (:sprint-exclude-statuses jira-config)
-                      show-done (:sprint-show-done-tickets jira-config)]
-                  (cond show-done {:level :info,
-                                   :category "Sprint",
-                                   :message
-                                     "Showing all tickets including Done"}
-                        exclude-statuses
-                          {:level :info,
-                           :category "Sprint",
-                           :message (str "Excluding statuses: "
-                                         (str/join ", " exclude-statuses))}))]
-          (filter some? (concat base-statuses [debug-status filter-status])))
-        [{:level :warning,
-          :category "Sprint",
-          :message "No active sprint found"}])
-      (catch Exception e
-        [{:level :warning,
-          :category "Sprint",
-          :message (str "Could not fetch sprint info: " (.getMessage e))}]))))
 
 (defn- check-ai-configuration
   "Check AI configuration and connectivity.
@@ -286,7 +208,6 @@
    Performs all checks and outputs formatted status lines."
   []
   (let [config (config/load-config)
-        jira-config (:jira config)
         ai-config (:ai config)
         workspace-config (:workspace config)
         config-status (config/get-config-file-status)
@@ -298,8 +219,6 @@
                              (check-password-manager)
                              (check-workspace-directories workspace-config
                                                           workspace-check)
-                             (check-jira-connection jira-config)
-                             (check-sprint-information jira-config)
                              (check-ai-configuration ai-config)
                              (check-editor-configuration config))]
     ;; Print all status lines

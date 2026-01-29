@@ -92,93 +92,6 @@ Use these standard error type keywords:
 
 **Fallible operations** return result maps:
 ```clojure
-(defn get-ticket [jira-config ticket-id]
-  ;; Can fail due to network, auth, not found, etc.
-  (result/chain ticket-id
-                #(result/validate-required "ticket-id" %)
-                #(if-let [parsed (parse-ticket-id %)]
-                   (result/success parsed)
-                   (result/failure :validation "Invalid ticket ID format"))
-                #(fetch-from-jira jira-config %)))
-```
-
-**Effectful commands** return result maps with effects:
-```clojure
-(defn log-command [message]
-  (let [result (write-to-log message)]
-    (result/with-effects result [:wrote-file :printed-output])))
-```
-
-### Migration from System/exit
-
-**Before:**
-```clojure
-(defn inspect-ticket-command [args]
-  (when-not (first args)
-    (println "Error: ticket ID required")
-    (System/exit 1))
-  ;; ... rest of function
-  )
-```
-
-**After:**
-```clojure
-(defn inspect-ticket-command [args]
-  (let [result (result/chain (first args)
-                            #(result/validate-required "ticket-id" %)
-                            #(inspect-ticket %))]
-    (if (result/success? result)
-      (println "Success:" (:result result))
-      (do (println "Error:" (get-in result [:error :message]))
-          (System/exit (result/exit-code-for-error (get-in result [:error :type])))))))
-```
-
-## Composition Patterns
-
-### Chaining Operations
-
-Use `result/chain` for sequential operations that depend on each other:
-
-```clojure
-(defn process-ticket [ticket-id]
-  (result/chain ticket-id
-                validate-ticket-id
-                fetch-ticket-data
-                validate-permissions
-                enrich-ticket-data))
-```
-
-### Collecting Results
-
-Use `result/collect-results` when you need all operations to succeed:
-
-```clojure
-(defn validate-multiple-tickets [ticket-ids]
-  (->> ticket-ids
-       (map validate-single-ticket)
-       result/collect-results))
-```
-
-### Safe Execution
-
-Use `result/safely` to catch exceptions:
-
-```clojure
-(defn parse-number [s]
-  (result/safely #(Integer/parseInt s) :parse))
-```
-
-### Validation Patterns
-
-Use `result/validate` and `result/validate-required` for input validation:
-
-```clojure
-(defn create-ticket [data]
-  (result/chain data
-                #(result/validate-required "title" (:title %))
-                #(result/validate (fn [title] (< (count title) 100)) 
-                                 "Title too long" (:title %))
-                #(create-jira-ticket %)))
 ```
 
 ## Error Context Guidelines
@@ -204,7 +117,7 @@ Use `result/validate` and `result/validate-required` for input validation:
 For external API failures:
 ```clojure
 (result/failure :external-api 
-                "Jira API call failed"
+                "External API call failed"
                 {:status-code 500
                  :response-body response
                  :request-url url})
@@ -266,7 +179,6 @@ Track side effects for better debugging and testing:
 
 ```clojure
 (deftest test-with-mock-api
-  (with-redefs [jira-api/get-ticket (fn [_ _] 
                                      (result/failure :network "Connection timeout"))]
     (let [result (get-ticket test-config "PROJ-123")]
       (is (result/failure? result))

@@ -9,37 +9,7 @@
   "TASK: Rewrite title and description for clarity and professionalism. OUTPUT: Exactly two lines: Title: [enhanced title] Description: [enhanced description]. FORBIDDEN: explanations, rationale, technical details, implementation notes, business impact, examples, or any other text.")
 
 (def default-config
-  {:jira {:base-url nil,
-          :username nil,
-          :api-token nil,
-          :default-project nil,
-          :default-issue-type "Task",
-          :default-story-points 1,
-          :story-points-field nil, ; Custom field ID for story points (e.g.
-          ;; "customfield_10002")
-          :default-fix-version-id nil, ; Fix version ID to set for all
-          ;; tickets (e.g. "10100")
-          :auto-assign-self true,
-          :auto-add-to-sprint true,
-          :debug false, ; Enable debug logging for Jira API calls and
-          ;; sprint detection
-          :fallback-board-ids nil,
-          :sprint-name-pattern nil,
-          :sprint-exclude-statuses ["Done"], ; Statuses to exclude from
-          ;; sprint tickets list
-          :sprint-show-done-tickets false, ; Override to show all tickets
-          ;; including Done
-          :custom-fields {}}, ; Map of custom field IDs to values
-   ;; Unified sprint detection configuration
-   :sprint {:enabled true,
-            :debug false,
-            :auto-add-to-ticket true,
-            :fallback-board-ids [],
-            :name-pattern nil,
-            :detection-strategies [:project-wide :fallback-boards
-                                   :pattern-matching],
-            :timeout-ms 10000},
-   :ai {:enabled true, ; AI enhancement enabled by default
+  {:ai {:enabled true, ; AI enhancement enabled by default
         :debug false, ; Enable debug logging for AI API calls
         :gateway-url nil,
         :api-key nil,
@@ -71,23 +41,9 @@
    :daily-workflow {:start-day {:enabled true,
                                 :max-look-back-days 7, ; How far back to
                                 ;; look for last log
-                                :gather-jira-context true, ; Pull recent Jira
-                                ;; activity
-                                :carry-forward-tasks true, ; Include
-                                ;; uncompleted
-                                ;; tasks
-                                :show-sprint-status true, ; Include current
-                                ;; sprint info
-                                :jira-activity-days 5, ; How many days of
-                                ;; Jira history to
-                                ;; fetch
-                                :jira-exclude-own-activity true, ; Hide your
-                                ;; own changes
-                                :jira-activity-types ["status" "assignee"
-                                                      "priority" "resolution"], ; Activity
-                                ;; types to show
-                                :jira-max-activities 10}}, ; Maximum number
-   ;; of activities to display ; How many days of. Jira history to fetch
+                                :carry-forward-tasks true}}, ; Include
+                                                             ; uncompleted
+                                                             ; tasks
    :editor nil})
 
 (defn expand-path
@@ -172,11 +128,6 @@
   "Get environment variable override for a config path"
   [env-map [path-key & path-rest]]
   (case path-key
-    :jira (case (first path-rest)
-            :base-url (get env-map "CRUCIBLE_JIRA_URL")
-            :username (get env-map "CRUCIBLE_JIRA_USER")
-            :api-token (get env-map "CRUCIBLE_JIRA_TOKEN")
-            nil)
     :workspace (when (= (first path-rest) :root-dir)
                  (get env-map "CRUCIBLE_WORKSPACE_DIR"))
     :editor (get env-map "EDITOR")
@@ -187,12 +138,6 @@
   [config]
   (let [env-map (into {} (System/getenv))]
     (-> config
-        (update-in [:jira :base-url]
-                   #(or (get-env-override env-map [:jira :base-url]) %))
-        (update-in [:jira :username]
-                   #(or (get-env-override env-map [:jira :username]) %))
-        (update-in [:jira :api-token]
-                   #(or (get-env-override env-map [:jira :api-token]) %))
         (update-in [:workspace :root-dir]
                    #(or (get-env-override env-map [:workspace :root-dir]) %))
         (update :editor #(or (get-env-override env-map [:editor]) %)))))
@@ -209,32 +154,6 @@
         (update-in [:workspace :docs-dir] #(when % (str (fs/path root-dir %))))
         (update-in [:workspace :prompts-dir]
                    #(when % (str (fs/path root-dir %)))))))
-
-(defn normalize-sprint-config
-  "Normalize sprint configuration to use new unified format with backward compatibility.
-   Migrates legacy :jira sprint settings to new :sprint section."
-  [config]
-  (let [jira-config (:jira config)
-        sprint-config (:sprint config)
-        ;; Extract legacy values from jira config
-        legacy-auto-add (:auto-add-to-sprint jira-config)
-        legacy-debug (:sprint-debug jira-config)
-        legacy-fallback-boards (:fallback-board-ids jira-config)
-        legacy-name-pattern (:sprint-name-pattern jira-config)
-        ;; Create normalized sprint config (new format takes precedence)
-        normalized-sprint
-          (-> sprint-config
-              ;; Use legacy values as defaults if new config doesn't
-              ;; specify them
-              (update :enabled #(if (nil? %) (boolean legacy-auto-add) %))
-              (update :debug #(if (nil? %) (boolean legacy-debug) %))
-              (update :auto-add-to-ticket
-                      #(if (nil? %) (boolean legacy-auto-add) %))
-              (update :fallback-board-ids
-                      #(if (empty? %) (or legacy-fallback-boards []) %))
-              (update :name-pattern #(if (nil? %) legacy-name-pattern %)))]
-    ;; Return config with normalized sprint section
-    (assoc config :sprint normalized-sprint)))
 
 (defn resolve-prompt-file-path
   "Resolve prompt file path - absolute, home-relative, or relative to prompts-dir"
@@ -321,13 +240,9 @@
 (defn get-env-var-status
   "Get status of relevant environment variables"
   []
-  (let [env-vars ["CRUCIBLE_JIRA_URL" "CRUCIBLE_JIRA_USERNAME"
-                  "CRUCIBLE_JIRA_API_TOKEN" "CRUCIBLE_WORKSPACE_DIR" "EDITOR"]]
+  (let [env-vars ["CRUCIBLE_WORKSPACE_DIR" "EDITOR"]]
     (into {}
           (map (fn [var] [var
                           {:set (some? (System/getenv var)),
-                           :value (when-let [val (System/getenv var)]
-                                    (if (str/includes? var "TOKEN")
-                                      "*****" ; Hide sensitive values
-                                      val))}])
+                           :value (System/getenv var)}])
             env-vars))))

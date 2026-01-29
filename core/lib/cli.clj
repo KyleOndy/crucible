@@ -3,29 +3,24 @@
   (:require [clojure.string :as str]
             [lib.commands.completion :as completion-commands]
             [lib.commands.config :as config-commands]
-            [lib.commands.jira :as jira-commands]
             [lib.commands.log :as log-commands]
             [lib.config :as config]
-            [lib.daily-log :as daily-log]
-            [lib.jira :as jira]))
+            [lib.daily-log :as daily-log]))
 
 (def cli-spec {:help {:desc "Show help", :alias :h}})
 
 (defn help-text
   []
-  (str "Crucible - SRE productivity system\n\n"
-       "Commands:\n"
-       "  help              Show this help\n"
-       "  doctor            System health check\n"
-       "  config            Configuration (use 'crucible config help')\n"
-       "  jira              Jira operations (use 'crucible jira help')\n"
-       "  log               Daily logging (use 'crucible log help')\n"
-       "  completion        Generate shell completions (use 'crucible completion help')\n\n"
-       "Debug Options:\n"
-       "  --debug           Enable all debug modes\n"
-       "  --debug-ai        Debug AI API calls\n"
-       "  --debug-jira      Debug Jira API calls\n"
-       "  --debug-sprint    Debug sprint detection\n"))
+  (str
+    "Crucible - SRE productivity system\n\n" "Commands:\n"
+    "  help              Show this help\n"
+      "  doctor            System health check\n"
+    "  config            Configuration (use 'crucible config help')\n"
+      "  log               Daily logging (use 'crucible log help')\n"
+    "  completion        Generate shell completions (use 'crucible completion help')\n\n"
+      "Debug Options:\n"
+    "  --debug           Enable all debug modes\n"
+      "  --debug-ai        Debug AI API calls\n"))
 
 (defn parse-flags
   "Simple flag parsing for commands. Returns {:args [...] :flags {...}} or {:error ...}"
@@ -61,13 +56,6 @@
               (= arg "--debug-ai") (-> acc
                                        (assoc-in [:flags :debug-ai] true)
                                        (update :remaining rest))
-              (= arg "--debug-jira") (-> acc
-                                         (assoc-in [:flags :debug-jira] true)
-                                         (update :remaining rest))
-              (= arg "--debug-sprint") (-> acc
-                                           (assoc-in [:flags :debug-sprint]
-                                                     true)
-                                           (update :remaining rest))
               (= arg "--list-drafts") (-> acc
                                           (assoc-in [:flags :list-drafts] true)
                                           (update :remaining rest))
@@ -140,30 +128,22 @@
     "help" {:success true,
             :result :help-displayed,
             :side-effect (println (help-text))}
-    "log"
-      (try (log-commands/log-command args)
-           (catch Exception e
-             {:error :command-failed,
-              :message (str "Log command failed: " (.getMessage e)),
-              :context {:command "log", :args args}}))
-    "config"
-      (try (config-commands/config-command args)
-           (catch Exception e
-             {:error :command-failed,
-              :message (str "Config command failed: " (.getMessage e)),
-              :context {:command "config", :args args}}))
-    "jira"
-      (try (jira-commands/jira-command args (:quick-story command-registry))
-           (catch Exception e
-             {:error :command-failed,
-              :message (str "Jira command failed: " (.getMessage e)),
-              :context {:command "jira", :args args}}))
-    "completion"
-      (try (completion-commands/completion-command args)
-           (catch Exception e
-             {:error :command-failed,
-              :message (str "Completion command failed: " (.getMessage e)),
-              :context {:command "completion", :args args}}))
+    "log" (try (log-commands/log-command args)
+               (catch Exception e
+                 {:error :command-failed,
+                  :message (str "Log command failed: " (.getMessage e)),
+                  :context {:command "log", :args args}}))
+    "config" (try (config-commands/config-command args)
+                  (catch Exception e
+                    {:error :command-failed,
+                     :message (str "Config command failed: " (.getMessage e)),
+                     :context {:command "config", :args args}}))
+    "completion" (try (completion-commands/completion-command args)
+                      (catch Exception e
+                        {:error :command-failed,
+                         :message (str "Completion command failed: "
+                                       (.getMessage e)),
+                         :context {:command "completion", :args args}}))
     "doctor" (try {:success true, :result ((:doctor command-registry))}
                   (catch Exception e
                     {:error :command-failed,
@@ -172,7 +152,8 @@
     ;; Unknown command
     {:error :unknown-command,
      :message (str "Unknown command: " command),
-     :context {:available-commands ["help" "config" "jira" "log" "completion" "doctor"],
+     :context {:available-commands ["help" "config" "log" "completion"
+                                    "doctor"],
                :action :show-help}}))
 
 (defn -main
@@ -183,57 +164,28 @@
                     {:type :invalid-input, :value command-registry})))
   (let [command (first args)
         remaining-args (rest args)]
-    (cond
-      (or (= command "help") (= command "-h") (= command "--help"))
-        (do (println (help-text)) {:success true, :result :help-displayed})
-      (or (empty? args) (nil? command))
-        (do (println (help-text)) {:success true, :result :help-displayed})
-      :else
-        (let [result (dispatch-command command remaining-args command-registry)]
-          ;; Handle side effects and errors appropriately
-          (cond
-            ;; Success case with side effects
-            (and (:success result) (:side-effect result))
-              (let [side-effect (:side-effect result)]
-                (case (:type side-effect)
-                  :creation-success
-                    (let [issue-key (:issue-key side-effect)
-                          sprint-info (:sprint-info side-effect)
-                          sprint-result (:sprint-result side-effect)
-                          jira-config (-> (config/load-config)
-                                          :jira)
-                          base-url (:base-url jira-config)]
-                      ;; Display sprint info before creation if found
-                      (when sprint-info
-                        (println (str "Found 1 active sprint: "
-                                      (get-in sprint-info [:sprint :name]))))
-                      (println "Creating story...")
-                      (println (str "Created ticket: " issue-key))
-                      (when base-url
-                        (println (str "URL: " base-url "/browse/" issue-key)))
-                      ;; Display sprint assignment result
-                      (when (and sprint-result (:success sprint-result))
-                        (case (get-in sprint-result [:result :action])
-                          :added-to-sprint
-                            (println (str "Added to sprint: "
-                                          (get-in sprint-info [:sprint :name])))
-                          :no-sprint (println "No active sprint found")
-                          nil)))
-                  ;; Default - no side effect handling needed
-                  nil)
-                result)
-            ;; Success case without side effects
-            (:success result) result
-            ;; Error cases
-            (:error result)
-              (do (println (:message result))
-                  ;; Show help for unknown commands
-                  (when (= :show-help (get-in result [:context :action]))
-                    (println)
-                    (println (help-text)))
-                  ;; Exit with appropriate code
-                  (let [action
-                          (get-in result [:context :action] :exit-with-error)]
-                    (System/exit (if (= action :exit-gracefully) 0 1))))
-            ;; Fallback
-            :else result)))))
+    (cond (or (= command "help") (= command "-h") (= command "--help"))
+            (do (println (help-text)) {:success true, :result :help-displayed})
+          (or (empty? args) (nil? command))
+            (do (println (help-text)) {:success true, :result :help-displayed})
+          :else
+            (let [result
+                    (dispatch-command command remaining-args command-registry)]
+              ;; Handle side effects and errors appropriately
+              (cond
+                ;; Success case without side effects
+                (:success result) result
+                ;; Error cases
+                (:error result)
+                  (do (println (:message result))
+                      ;; Show help for unknown commands
+                      (when (= :show-help (get-in result [:context :action]))
+                        (println)
+                        (println (help-text)))
+                      ;; Exit with appropriate code
+                      (let [action (get-in result
+                                           [:context :action]
+                                           :exit-with-error)]
+                        (System/exit (if (= action :exit-gracefully) 0 1))))
+                ;; Fallback
+                :else result)))))

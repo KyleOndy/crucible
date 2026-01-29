@@ -114,12 +114,12 @@ When Claude Code documentation or command specs are shared, these are NOT reques
 1. **Local Validation** (Linux):
    - Run basic functionality tests
    - Verify file I/O operations
-   - Check Jira integration with test credentials
+   - Test configuration with doctor command
 
 2. **Production Testing** (Mac):
    - Verify all user-facing commands work
    - Test daily log creation and updates
-   - Validate Jira integration with real tickets
+   - Test daily log functionality
    - Ensure shell integrations function properly
 
 ### Git Workflow
@@ -363,7 +363,6 @@ Use try/catch for recoverable errors, design functions to avoid exceptions:
 ;; Use try/catch for external system interactions
 (defn fetch-ticket [id]
   (try
-    {:result (jira-api/get-ticket id)}
     (catch Exception e
       {:error :api-failure :message (.getMessage e)})))
 ```
@@ -616,7 +615,7 @@ For comprehensive troubleshooting guidance, debug flags, and diagnostic techniqu
 
 The troubleshooting guide covers:
 
-- **Debug flags** for AI, Jira, and Sprint services
+- **Debug flags** for AI services
 - **Common error scenarios** with specific diagnostic commands
 - **Progressive troubleshooting** approaches
 - **Configuration verification** steps

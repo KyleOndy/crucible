@@ -35,19 +35,19 @@ kubectl get pods | grep Running | c pipe
 c l  # Open today's log for notes and observations
 ```
 
-### Ticket Management
+### Work Management
 
 ```bash
-# Quick ticket creation for operational work
-c qs "Fix authentication timeout" 
-c qs "Add monitoring for database connections"
+# Daily work logging and context tracking
+c log open        # Open today's log
+c log start-day   # Enhanced start-of-day context
 ```
 
 ### Daily Operations Support
 
 - **Work logging**: Structured daily logs that capture context and decisions
 - **Command integration**: Seamlessly capture important command outputs  
-- **Ticket workflow**: Streamlined creation and tracking of operational work
+- **AI assistance**: Enhanced content generation for documentation and notes
 
 ## Quick Start
 
@@ -61,14 +61,12 @@ c qs "Add monitoring for database connections"
 ./setup.sh
 ```
 
-### 3. Test Jira integration (optional)
-
 ```bash
-# Verify Jira configuration
-c jira doctor
+# Verify system configuration
+c doctor
 
-# Create your first ticket  
-c qs "Test Crucible integration"
+# Open your daily log
+c log open
 ```
 
 ### 4. Command capture examples
@@ -83,8 +81,6 @@ docker ps | c pipe "Container status"
 ## Documentation
 
 - **[Setup Guide](docs/setup-guide.md)** - Complete installation and configuration
-- **[Jira Integration](docs/jira-guide.md)** - Jira configuration, authentication, story points, and troubleshooting  
-- **[Advanced Jira](docs/custom-fields-guide.md)** - Custom fields, complex configurations, and power-user features
 
 ## Current Status
 
@@ -92,8 +88,7 @@ docker ps | c pipe "Container status"
 
 - Daily log management with editor integration
 - Command output capture and logging  
-- Jira ticket creation with auto-assignment
-- Sprint integration and auto-add functionality
+- AI-enhanced content generation
 - Shell integration for command capture
 - SRE workflow support
 
@@ -117,8 +112,7 @@ bb format:check  # Check Clojure formatting
 c <command>       # Main CLI dispatcher
 c l               # Open daily log
 c pipe            # Capture stdin to log
-c qs              # Create quick story
-c work-on         # Start work on ticket
+c log start-day   # Enhanced start-of-day context
 ```
 
 ### Distribution Strategy

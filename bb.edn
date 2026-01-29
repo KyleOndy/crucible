@@ -84,7 +84,6 @@
           :org.babashka/cli {:coerce {:nses [:symbol], :vars [:symbol]}},
           :task (exec 'cognitect.test-runner.api/test)},
     test:adf {:doc "Run ADF library tests only",
-              :exec-args {:nses [lib.adf-test]},
               :extra-deps {io.github.cognitect-labs/test-runner
                              {:git/sha "dfb30dd", :git/tag "v0.5.1"}},
               :extra-paths ["test"],
@@ -206,10 +205,7 @@
                           (println "Connect with your editor to localhost:7888")
                           (deref (promise)))},
     dev-repl {:doc "Start development REPL with crucible loaded",
-              :requires ([lib.config :as config]
-                         [lib.adf :as adf]
-                         [lib.jira :as jira]
-                         [lib.daily_log :as daily-log]),
+              :requires ([lib.config :as config] [lib.daily_log :as daily-log]),
               :task
                 (do (println "Starting nREPL server on port 7889...")
                     (srv/start-server! {:host "localhost", :port 7889})

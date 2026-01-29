@@ -322,7 +322,7 @@
        :message (str "AI call failed: " (.getMessage e))})))
 
 (defn enhance-content
-  "Send content to AI gateway for enhancement using Jira ticket format.
+  "Send content to AI gateway for enhancement for structured content.
    iteration-number: defaults to 1 for ticket creation, use 2+ for refinement"
   ([ticket ai-config] (enhance-content ticket ai-config 1))
   ([{:keys [title description]} ai-config iteration-number]

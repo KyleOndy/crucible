@@ -134,47 +134,20 @@
         (string? config) (resolve-pass-value config)
         :else config))
 
-(defn validate-jira-config
-  "Validate that required Jira configuration is present"
-  [config]
-  (let
-    [jira-config (:jira config)
-     errors
-       (cond-> []
-         (not (:base-url jira-config))
-           (conj
-             "Missing Jira base URL (set in config file or CRUCIBLE_JIRA_URL)")
-         (not (:username jira-config))
-           (conj
-             "Missing Jira username (set in config file or CRUCIBLE_JIRA_USER)")
-         (not (:api-token jira-config))
-           (conj
-             "Missing Jira API token (set in config file or CRUCIBLE_JIRA_TOKEN)"))]
-    (when (seq errors) errors)))
-
 (defn print-config-error
   "Print a configuration error with helpful context"
   [errors]
   (println "Configuration error:")
   (doseq [error errors] (println (str "  - " error)))
   (println)
-  (println (config-core/config-locations))
-  (println)
-  (println "Example configuration (~/.config/crucible/config.edn):")
-  (println "{:jira {:base-url \"https://company.atlassian.net\"")
-  (println "        :username \"user@company.com\"")
-  (println "        :api-token \"pass:work/jira-token\"}}"))
+  (println (config-core/config-locations)))
 
 (defn apply-debug-flags
   "Apply debug flags to config, overriding file-based settings"
   [config flags]
-  (let [{:keys [debug debug-ai debug-jira debug-sprint]} flags]
+  (let [{:keys [debug debug-ai]} flags]
     (cond-> config
       ;; Global debug flag enables all debugging
-      debug (-> (assoc-in [:ai :debug] true)
-                (assoc-in [:jira :debug] true)
-                (assoc-in [:sprint :debug] true))
+      debug (assoc-in [:ai :debug] true)
       ;; Specific debug flags override individual services
-      debug-ai (assoc-in [:ai :debug] true)
-      debug-jira (assoc-in [:jira :debug] true)
-      debug-sprint (assoc-in [:sprint :debug] true))))
+      debug-ai (assoc-in [:ai :debug] true))))
