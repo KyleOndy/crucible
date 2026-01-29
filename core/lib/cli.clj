@@ -12,8 +12,9 @@
 (defn help-text
   []
   (str
-    "Crucible - SRE productivity system\n\n" "Commands:\n"
-    "  help              Show this help\n"
+    "Crucible - SRE productivity system\n\n"
+    "Commands:\n" "  help              Show this help\n"
+    "  l                 Open today's daily log (shortcut)\n"
       "  doctor            System health check\n"
     "  config            Configuration (use 'crucible config help')\n"
       "  log               Daily logging (use 'crucible log help')\n"
@@ -128,6 +129,12 @@
     "help" {:success true,
             :result :help-displayed,
             :side-effect (println (help-text))}
+    "l" (try (daily-log/open-daily-log)
+             {:success true, :result :log-opened}
+             (catch Exception e
+               {:error :command-failed,
+                :message (str "Log command failed: " (.getMessage e)),
+                :context {:command "l"}}))
     "log" (try (log-commands/log-command args)
                (catch Exception e
                  {:error :command-failed,
@@ -152,7 +159,7 @@
     ;; Unknown command
     {:error :unknown-command,
      :message (str "Unknown command: " command),
-     :context {:available-commands ["help" "config" "log" "completion"
+     :context {:available-commands ["help" "l" "config" "log" "completion"
                                     "doctor"],
                :action :show-help}}))
 

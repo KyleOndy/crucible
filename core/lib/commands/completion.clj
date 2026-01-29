@@ -5,6 +5,7 @@
 (def command-spec
   "Command structure specification for completion generation"
   {:commands [{:name "help", :description "Show help"}
+              {:name "l", :description "Open today's daily log (shortcut)"}
               {:name "doctor", :description "System health check"}
               {:name "config",
                :description "Configuration commands",
