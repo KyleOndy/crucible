@@ -1,6 +1,8 @@
 (ns lib.commands.jira
   "Jira command dispatcher and subcommand routing"
-  (:require [lib.commands :as commands]))
+  (:require
+    [lib.commands :as commands]))
+
 
 (defn jira-help
   "Display help text for Jira subcommands"
@@ -30,6 +32,7 @@
        "  crucible jira create \"Add feature\" --iterate\n"
        "  crucible jira inspect PROJ-123\n"
        "  crucible jira take PROJ-456\n"))
+
 
 (defn dispatch-jira-command
   "Dispatch Jira subcommands to appropriate handlers.
@@ -67,6 +70,7 @@
      :message (str "Unknown jira subcommand: " subcommand),
      :context {:available-subcommands ["create" "inspect" "take" "help"],
                :action :show-help}}))
+
 
 (defn jira-command
   "Main entry point for jira command group"

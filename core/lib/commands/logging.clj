@@ -1,16 +1,22 @@
 (ns lib.commands.logging
   "Log formatting and pipe operations for command output"
-  (:require [clojure.string :as str]
-            [lib.daily-log :as daily-log]
-            [lib.process-detection :as process-detection])
-  (:import (java.time LocalDateTime)
-           (java.time.format DateTimeFormatter)))
+  (:require
+    [clojure.string :as str]
+    [lib.daily-log :as daily-log]
+    [lib.process-detection :as process-detection])
+  (:import
+    (java.time
+      LocalDateTime)
+    (java.time.format
+      DateTimeFormatter)))
+
 
 (defn process-stdin-input
   "Pure function to process and validate stdin content.
    Returns the cleaned content or nil if empty/blank."
   []
   (let [content (slurp *in*)] (when-not (str/blank? content) content)))
+
 
 (defn detect-command-info
   "Detect command information from explicit args or auto-detection.
@@ -30,6 +36,7 @@
         {:command (get-in detection-result [:result :command]),
          :method (get-in detection-result [:result :method]),
          :is-detected true}))))
+
 
 (defn format-log-entry
   "Pure function to format log entry content with timestamp and command info.
@@ -64,6 +71,7 @@
          (str "```\n")
          (str "\n"))))
 
+
 (defn insert-log-content
   "I/O function to insert content into the Commands & Outputs section of the daily log.
    Returns {:success true :result log-path} or {:error type :message msg :context {...}}"
@@ -79,7 +87,7 @@
     (let
       [current-content (slurp (str log-path))
        sections-pattern
-         #"(?m)^## Commands & Outputs.*\n(?:<!-- .*? -->\n)?((?:(?!^##).*\n)*)"
+       #"(?m)^## Commands & Outputs.*\n(?:<!-- .*? -->\n)?((?:(?!^##).*\n)*)"
        next-section-pattern #"(?m)^## (?!Commands & Outputs)"
        matcher (re-matcher sections-pattern current-content)]
       (if (.find matcher)
@@ -103,6 +111,7 @@
        :message (.getMessage e),
        :context {:log-path log-path, :operation :insert-content}})))
 
+
 ;; =============================================================================
 ;; Pipe Command Helper Functions
 ;; =============================================================================
@@ -113,6 +122,7 @@
   [content]
   (print content)
   (flush))
+
 
 (defn- format-pipe-feedback
   "Format user feedback message for pipe command.
@@ -134,11 +144,13 @@
            ")"))
     (str "✓ Output piped to " log-path)))
 
+
 (defn- provide-user-feedback
   "Display feedback to user about pipe operation.
    Side-effect function for user notification."
   [log-path command-info]
   (println (format-pipe-feedback log-path command-info)))
+
 
 (defn process-pipe-input
   "Process the complete pipe operation pipeline.

@@ -167,8 +167,8 @@
     ;; Stops at first failure, returns success with final value if all succeed"
   [initial-value & operations]
   (reduce (fn [acc op] (if (success? acc) (op (:result acc)) acc))
-    (success initial-value)
-    operations))
+          (success initial-value)
+          operations))
 
 
 (defn collect-results

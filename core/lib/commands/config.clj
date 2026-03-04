@@ -1,6 +1,8 @@
 (ns lib.commands.config
   "Config command dispatcher and subcommand routing"
-  (:require [lib.commands :as commands]))
+  (:require
+    [lib.commands :as commands]))
+
 
 (defn config-help
   "Display help text for config subcommands"
@@ -12,6 +14,7 @@
        "  help              Show this help\n\n"
        "Examples:\n"
        "  crucible config init-prompt   # Copy default AI prompts to workspace\n"))
+
 
 (defn dispatch-config-command
   "Dispatch config subcommands to appropriate handlers.
@@ -35,6 +38,7 @@
      :message (str "Unknown config subcommand: " subcommand),
      :context {:available-subcommands ["init-prompt" "help"],
                :action :show-help}}))
+
 
 (defn config-command
   "Main entry point for config command group"

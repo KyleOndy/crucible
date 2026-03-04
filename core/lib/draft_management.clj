@@ -1,8 +1,10 @@
 (ns lib.draft-management
   "Draft management operations for ticket creation"
-  (:require [babashka.fs :as fs]
-            [clojure.string :as str]
-            [lib.ticket-editor :as ticket-editor]))
+  (:require
+    [babashka.fs :as fs]
+    [clojure.string :as str]
+    [lib.ticket-editor :as ticket-editor]))
+
 
 (defn handle-list-drafts
   "List available ticket drafts"
@@ -13,6 +15,7 @@
                {:drafts drafts, :count (count drafts)}
                {:drafts [], :count 0})}))
 
+
 (defn handle-clean-drafts
   "Clean old ticket drafts"
   []
@@ -21,6 +24,7 @@
       {:success true,
        :result {:operation "clean-drafts", :details (:result cleanup-result)}}
       cleanup-result)))
+
 
 (defn handle-recover-draft
   "Recover ticket content from a draft file and recursively create ticket"
@@ -40,7 +44,7 @@
                (let [recovered-data (assoc parsed :recovered-from-draft true)
                      args (cond-> [(:title recovered-data)]
                             (not (str/blank? (:description recovered-data)))
-                              (concat ["-d" (:description recovered-data)]))]
+                            (concat ["-d" (:description recovered-data)]))]
                  {:success true,
                   :result {:operation "recover-draft",
                            :draft-file (fs/file-name draft-path),
@@ -54,6 +58,7 @@
          {:error :recovery-failed,
           :message "Failed to recover draft",
           :context {:filename recover-filename, :exception (.getMessage e)}})))
+
 
 (defn process-draft-commands
   "Process draft-related commands. Returns result data for handled commands, nil for non-draft commands"
@@ -71,8 +76,8 @@
                   (let [recovery-data (:result result)]
                     (try (quick-story-fn (:args recovery-data))
                          (assoc result
-                           :result (assoc recovery-data
-                                     :quick-story-executed true))
+                                :result (assoc recovery-data
+                                               :quick-story-executed true))
                          (catch Exception e
                            {:error :execution-failed,
                             :message "Failed to execute recovered draft",

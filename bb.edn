@@ -1,6 +1,6 @@
-{:deps {cider/cider-nrepl {:mvn/version "0.42.1"},
-        nrepl/nrepl {:mvn/version "1.0.0"},
-        org.babashka/cli {:mvn/version "0.7.53"}},
+{:deps {cider/cider-nrepl {:mvn/version "0.58.0"},
+        nrepl/nrepl {:mvn/version "1.6.0"},
+        org.babashka/cli {:mvn/version "0.8.67"}},
  :paths ["core" "test"],
  :tasks
    {:requires ([babashka.fs :as fs]
@@ -149,55 +149,25 @@
                                         (System/exit 1)))))
                             (println "No changed Clojure files to lint"))))},
     format:check
-      {:doc "Check Clojure formatting with zprint",
-       :task
-         (do (println "Checking Clojure formatting...")
-             (let [clojure-files
-                     (->>
-                       (concat
-                         (map str (fs/glob "." "*.{clj,cljs,cljc,edn}"))
-                         (map str (fs/glob "core" "**/*.{clj,cljs,cljc,edn}"))
-                         (map str (fs/glob "test" "**/*.{clj,cljs,cljc,edn}")))
-                       (remove (fn [f] (str/includes? f ".direnv"))))
-                   issues (atom [])]
-               (doseq [file clojure-files]
-                 (let [original (slurp file)
-                       formatted (:out (p/shell {:out :string, :in original}
-                                                "zprint"))]
-                   (when (not= original formatted) (swap! issues conj file))))
-               (if (empty? (deref issues))
-                 (println "✅ All formatting checks passed")
-                 (do (println "❌ Formatting issues found in files:")
-                     (doseq [file (deref issues)] (println " " file))
-                     (System/exit 1)))))},
+      {:doc "Check Clojure formatting with cljstyle",
+       :task (p/shell "cljstyle" "check" "core" "test" ".")},
     format:fix
-      {:doc "Auto-fix Clojure formatting with zprint",
-       :task (do (println "Fixing Clojure formatting...")
-                 (let [clojure-files
-                         (->> (concat
-                                (map str (fs/glob "." "*.{clj,cljs,cljc,edn}"))
-                                (map str
-                                  (fs/glob "core" "**/*.{clj,cljs,cljc,edn}"))
-                                (map str
-                                  (fs/glob "test" "**/*.{clj,cljs,cljc,edn}")))
-                              (remove (fn [f] (str/includes? f ".direnv"))))
-                       fixed (atom [])]
-                   (doseq [file clojure-files]
-                     (let [original (slurp file)
-                           formatted (:out (p/shell {:out :string, :in original}
-                                                    "zprint"))]
-                       (when (not= original formatted)
-                         (spit file formatted)
-                         (swap! fixed conj file))))
-                   (if (empty? (deref fixed))
-                     (println "✅ No formatting changes needed")
-                     (do (println "✅ Formatting fixed in files:")
-                         (doseq [file (deref fixed)] (println " " file))))))},
+      {:doc "Auto-fix Clojure formatting with cljstyle",
+       :task (p/shell "cljstyle" "fix" "core" "test" ".")},
     lint:all {:doc "Run all code quality checks (clj-kondo + formatting)",
               :task (do (println "Running all code quality checks...")
                         (run 'lint)
                         (run 'format:check)
                         (println "✅ All code quality checks passed"))},
+    deps:check
+      {:doc "Check for outdated dependencies in bb.edn and deps.edn",
+       :task
+         (apply p/shell
+           "clojure"
+           "-Sdeps"
+             "{:deps {com.github.liquidz/antq {:mvn/version \"2.11.1276\"}}}"
+           "-M" "-m"
+           "antq.core" *command-line-args*)},
     ;; === DEVELOPMENT REPL TASKS ===
     debug-repl {:doc "Start nREPL server for remote debugging",
                 :override-builtin true,

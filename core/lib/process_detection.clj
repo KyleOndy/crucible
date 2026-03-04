@@ -1,7 +1,9 @@
 (ns lib.process-detection
   "Process detection utilities for identifying parent commands in pipe operations"
-  (:require [babashka.process :as process]
-            [clojure.string :as str]))
+  (:require
+    [babashka.process :as process]
+    [clojure.string :as str]))
+
 
 (defn clean-shell-wrapper
   "Remove bash shell wrappers from command string"
@@ -11,12 +13,13 @@
       (cond
         ;; Handle "bash -c command" format
         (str/starts-with? trimmed "bash -c ")
-          (str/trim (str/replace trimmed "bash -c " ""))
+        (str/trim (str/replace trimmed "bash -c " ""))
         ;; Handle full path bash commands
         (re-find #"/bin/bash -c (.+)" trimmed)
-          (str/trim (second (re-find #"/bin/bash -c (.+)" trimmed)))
+        (str/trim (second (re-find #"/bin/bash -c (.+)" trimmed)))
         ;; Return as-is if no wrapper detected
         :else trimmed))))
+
 
 (defn extract-pipeline-command
   "Extract the sending command from a pipeline string"
@@ -28,12 +31,14 @@
          str/trim
          clean-shell-wrapper)))
 
+
 (defn process-command-string
   "Process a raw command string to extract the relevant command for pipe detection"
   [raw-command]
   (if (and raw-command (str/includes? raw-command " | "))
     (extract-pipeline-command raw-command)
     nil))
+
 
 (defn get-parent-command-java
   "Use Java ProcessHandle API to detect parent command (cross-platform)"
@@ -66,6 +71,7 @@
           :message "Failed to get parent command via ProcessHandle",
           :context {:exception (.getMessage e)}})))
 
+
 (defn get-parent-command-ps
   "Try to detect the command that's piping data to us using ps (fallback method)"
   []
@@ -90,11 +96,12 @@
                          :reason :empty-command}}))
            {:success true,
             :result
-              {:command nil, :raw-command nil, :method :ps, :reason :no-ppid}}))
+            {:command nil, :raw-command nil, :method :ps, :reason :no-ppid}}))
        (catch Exception e
          {:error :ps-failed,
           :message "Failed to get parent command via ps",
           :context {:exception (.getMessage e)}})))
+
 
 (defn get-parent-command
   "Unified parent command detection with fallback strategy"

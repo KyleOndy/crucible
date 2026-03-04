@@ -12,11 +12,14 @@
    - Code blocks
    - Blockquotes
    - Horizontal rules"
-  (:require [lib.adf.nodes :as nodes]
-            [lib.adf.parsing :as parsing]))
+  (:require
+    [lib.adf.nodes :as nodes]
+    [lib.adf.parsing :as parsing]))
+
 
 ;; Re-export document structure functions
 (def create-document nodes/create-document)
+
 
 ;; Re-export ADF node constructors
 (def create-text-node nodes/create-text-node)
@@ -34,12 +37,14 @@
 (def create-table-header nodes/create-table-header)
 (def create-table-cell nodes/create-table-cell)
 
+
 ;; Re-export inline formatting functions
 (def create-strong-mark nodes/create-strong-mark)
 (def create-em-mark nodes/create-em-mark)
 (def create-code-mark nodes/create-code-mark)
 (def create-strike-mark nodes/create-strike-mark)
 (def create-link-mark nodes/create-link-mark)
+
 
 ;; Re-export parsing functions
 (def find-pattern-matches parsing/find-pattern-matches)
@@ -50,6 +55,7 @@
 (def parse-table-lines parsing/parse-table-lines)
 (def parse-nested-list parsing/parse-nested-list)
 (def parse-block-elements parsing/parse-block-elements)
+
 
 ;; Re-export main conversion functions
 (def markdown->adf parsing/markdown->adf)

@@ -1,11 +1,13 @@
 (ns lib.story-creation
   "Story creation and Jira ticket building logic"
-  (:require [babashka.fs :as fs]
-            [clojure.string :as str]
-            [lib.ai :as ai]
-            [lib.jira :as jira]
-            [lib.sprint-detection :as sprint-detection]
-            [lib.ticket-editor :as ticket-editor]))
+  (:require
+    [babashka.fs :as fs]
+    [clojure.string :as str]
+    [lib.ai :as ai]
+    [lib.jira :as jira]
+    [lib.sprint-detection :as sprint-detection]
+    [lib.ticket-editor :as ticket-editor]))
+
 
 (defn resolve-file-path
   "Resolve file path - absolute paths as-is, relative paths from user's directory"
@@ -15,6 +17,7 @@
     (if-let [user-dir (System/getenv "CRUCIBLE_USER_DIR")]
       (str (fs/absolutize (fs/path user-dir file-path)))
       (str (fs/absolutize file-path)))))
+
 
 (defn get-initial-ticket-data
   "Get initial ticket data from various input sources"
@@ -58,6 +61,7 @@
              :message "No input provided",
              :context {:flags flags}})))
 
+
 (defn handle-missing-input
   "Handle cases where no input was provided - now returns validation result"
   [initial-data-result flags]
@@ -67,28 +71,29 @@
           error-type (:error initial-data-result)]
       (cond
         (and editor (= error-type :user-cancelled))
-          {:error :user-cancelled,
-           :message "Editor cancelled or no content provided",
-           :context {:action :exit-gracefully}}
+        {:error :user-cancelled,
+         :message "Editor cancelled or no content provided",
+         :context {:action :exit-gracefully}}
         (and file (= error-type :file-not-found))
-          {:error :file-not-found,
-           :message (str "Error reading file: " file),
-           :context {:file file, :action :exit-with-error}}
+        {:error :file-not-found,
+         :message (str "Error reading file: " file),
+         :context {:file file, :action :exit-with-error}}
         (= error-type :no-input)
-          {:error :no-input,
-           :message "Error: story summary required",
-           :context
-             {:usage-help
-                ["Usage: crucible quick-story \"Your story summary\""
-                 "   or: crucible qs \"Your story summary\""
-                 "   or: crucible qs \"Your story summary\" -d \"Description here\""
-                 "   or: crucible qs -e  (open editor)"
-                 "   or: crucible qs -f filename.md  (from file)"
-                 "   or: crucible qs --ai-only \"test content\"  (AI enhancement only)"
-                 "   or: crucible qs --list-drafts  (show available drafts)"
-                 "   or: crucible qs --recover <filename>  (recover from draft)"],
-              :action :exit-with-error}}
+        {:error :no-input,
+         :message "Error: story summary required",
+         :context
+         {:usage-help
+          ["Usage: crucible quick-story \"Your story summary\""
+           "   or: crucible qs \"Your story summary\""
+           "   or: crucible qs \"Your story summary\" -d \"Description here\""
+           "   or: crucible qs -e  (open editor)"
+           "   or: crucible qs -f filename.md  (from file)"
+           "   or: crucible qs --ai-only \"test content\"  (AI enhancement only)"
+           "   or: crucible qs --list-drafts  (show available drafts)"
+           "   or: crucible qs --recover <filename>  (recover from draft)"],
+          :action :exit-with-error}}
         :else initial-data-result))))
+
 
 (defn apply-ai-enhancement
   "Apply AI enhancement to ticket content if enabled"
@@ -98,6 +103,7 @@
                                  (or ai ai-only (:enabled ai-config false))
                                  (:gateway-url ai-config)))]
     (if ai-enabled (ai/enhance-content initial-data ai-config) initial-data)))
+
 
 (defn prompt-user-action
   "Prompt user for next action in iterative workflow"
@@ -127,6 +133,7 @@
         "q" :quit
         (do (println "Invalid choice, please try again.")
             (recur edited-data original-data history))))))
+
 
 (defn iterative-enhancement
   "Handle iterative AI enhancement with editor loop"
@@ -163,10 +170,10 @@
                             (conj history edited-data)
                             history)
               user-choice
-                (prompt-user-action edited-data enhanced-data new-history)]
+              (prompt-user-action edited-data enhanced-data new-history)]
           (case user-choice
             :resubmit
-              (recur edited-data (inc iteration) enhanced-data new-history)
+            (recur edited-data (inc iteration) enhanced-data new-history)
             :edit-again (recur current-data iteration last-ai-data history)
             :revert-previous (let [previous-version (nth history
                                                          (- (count history) 2))]
@@ -178,6 +185,7 @@
             :done {:success true, :result edited-data}
             :quit {:error :user-cancelled,
                    :message "User cancelled iteration"}))))))
+
 
 (defn handle-ai-review
   "Handle AI review editor for enhanced content"
@@ -192,15 +200,16 @@
         (cond (:success review-result) {:success true,
                                         :result (:result review-result)}
               (:error review-result)
-                {:error :review-cancelled,
-                 :message "Review cancelled - ticket creation aborted",
-                 :context {:review-error (:error review-result),
-                           :original-error (:message review-result),
-                           :action :exit-gracefully}}
+              {:error :review-cancelled,
+               :message "Review cancelled - ticket creation aborted",
+               :context {:review-error (:error review-result),
+                         :original-error (:message review-result),
+                         :action :exit-gracefully}}
               :else {:error :review-failed,
                      :message "Unexpected review result",
                      :context {:review-result review-result}}))
       {:success true, :result enhanced-data})))
+
 
 (defn handle-ai-only-mode
   "Handle AI-only mode that returns results without creating Jira ticket"
@@ -216,6 +225,7 @@
                   :description description,
                   :action :exit-gracefully}})
       {:success true, :result {:mode :normal, :continue true}})))
+
 
 (defn handle-dry-run-mode
   "Handle dry-run mode that returns what would be created"
@@ -235,18 +245,20 @@
                   :action :exit-gracefully}})
       {:success true, :result {:mode :normal, :continue true}})))
 
+
 (defn validate-jira-config
   "Validate Jira configuration before creating ticket"
   [jira-config]
   (let [missing-fields (cond-> []
                          (not (:base-url jira-config)) (conj :base-url)
                          (not (:default-project jira-config))
-                           (conj :default-project))]
+                         (conj :default-project))]
     (if (empty? missing-fields)
       {:success true, :result {:config jira-config}}
       {:error :missing-config,
        :message "Missing required Jira configuration",
        :context {:missing-fields missing-fields, :config jira-config}})))
+
 
 (defn build-issue-data
   "Build Jira issue data with all configured fields"
@@ -264,15 +276,15 @@
         ;; Add assignee if auto-assign is enabled and we have user info
         issue-data (if (and user-info (:accountId user-info))
                      (assoc-in issue-data
-                       [:fields :assignee]
-                       {:accountId (:accountId user-info)})
+                               [:fields :assignee]
+                               {:accountId (:accountId user-info)})
                      issue-data)
         ;; Add default fix version if configured
         default-fix-version-id (:default-fix-version-id jira-config)
         issue-data (if default-fix-version-id
                      (assoc-in issue-data
-                       [:fields :fixVersions]
-                       [{:id default-fix-version-id}])
+                               [:fields :fixVersions]
+                               [{:id default-fix-version-id}])
                      issue-data)
         ;; Add custom fields from configuration
         custom-fields (:custom-fields jira-config {})
@@ -280,21 +292,22 @@
         ;; fields
         default-story-points (:default-story-points jira-config)
         custom-fields-with-story-points
-          (if (and default-story-points
-                   (not (some #(str/includes? (str %) "story")
-                              (keys custom-fields))))
-            ;; Story points field is commonly customfield_10002, but this
-            ;; should be configurable. For now, add it to custom-fields if
-            ;; story-points-field is configured
-            (if-let [story-points-field (:story-points-field jira-config)]
-              (assoc custom-fields story-points-field default-story-points)
-              custom-fields)
+        (if (and default-story-points
+                 (not (some #(str/includes? (str %) "story")
+                            (keys custom-fields))))
+          ;; Story points field is commonly customfield_10002, but this
+          ;; should be configurable. For now, add it to custom-fields if
+          ;; story-points-field is configured
+          (if-let [story-points-field (:story-points-field jira-config)]
+            (assoc custom-fields story-points-field default-story-points)
             custom-fields)
+          custom-fields)
         issue-data
-          (if (seq custom-fields-with-story-points)
-            (update issue-data :fields merge custom-fields-with-story-points)
-            issue-data)]
+        (if (seq custom-fields-with-story-points)
+          (update issue-data :fields merge custom-fields-with-story-points)
+          issue-data)]
     issue-data))
+
 
 (defn create-jira-ticket
   "Create the Jira ticket and handle success/failure"

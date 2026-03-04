@@ -1,8 +1,9 @@
 (ns lib.jira.activity
   "Jira activity tracking and time formatting utilities"
-  (:require [cheshire.core :as json]
-            [clojure.string :as str]
-            [lib.jira.auth :as jira-auth]))
+  (:require
+    [cheshire.core :as json]
+    [clojure.string :as str]
+    [lib.jira.auth :as jira-auth]))
 
 
 (defn format-time-ago
@@ -89,34 +90,34 @@
                       ;; Extract meaningful changes from the items
                       (if (seq items)
                         (let [filtered-items
-                                (->> items
-                                     (filter (fn [item]
-                                               (contains? allowed-activity-types
-                                                          (:field item)))))
+                              (->> items
+                                   (filter (fn [item]
+                                             (contains? allowed-activity-types
+                                                        (:field item)))))
                               change-descriptions
-                                (->> filtered-items
-                                     (map
-                                       (fn [item]
-                                         (let [field (:field item)
-                                               from-str (:fromString item)
-                                               to-str (:toString item)]
-                                           (case field
-                                             "status" (str "Status: " from-str
+                              (->> filtered-items
+                                   (map
+                                     (fn [item]
+                                       (let [field (:field item)
+                                             from-str (:fromString item)
+                                             to-str (:toString item)]
+                                         (case field
+                                           "status" (str "Status: " from-str
+                                                         " → " to-str)
+                                           "assignee" (if to-str
+                                                        (str "Assigned to "
+                                                             to-str)
+                                                        "Unassigned")
+                                           "summary" "Updated summary"
+                                           "priority" (str "Priority: "
+                                                           from-str
                                                            " → " to-str)
-                                             "assignee" (if to-str
-                                                          (str "Assigned to "
+                                           "resolution" (if to-str
+                                                          (str "Resolved as "
                                                                to-str)
-                                                          "Unassigned")
-                                             "summary" "Updated summary"
-                                             "priority" (str "Priority: "
-                                                               from-str
-                                                             " → " to-str)
-                                             "resolution" (if to-str
-                                                            (str "Resolved as "
-                                                                 to-str)
-                                                            "Reopened")
-                                             (str "Updated " field)))))
-                                     (str/join ", "))]
+                                                          "Reopened")
+                                           (str "Updated " field)))))
+                                   (str/join ", "))]
                           (when (seq filtered-items)
                             (str issue-key
                                  ": "

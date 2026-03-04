@@ -1,6 +1,7 @@
 (ns lib.adf-test
-  (:require [clojure.test :refer [deftest is testing]]
-            [lib.adf :as adf]))
+  (:require
+    [clojure.test :refer [deftest is testing]]
+    [lib.adf :as adf]))
 
 
 (deftest create-document-test
@@ -214,7 +215,7 @@
       (let [paragraph (first (:content result))
             content (:content paragraph)]
         (is (= (count content) 7)) ; bold, text, italic, text, strike,
-                                   ; text, code
+        ;; text, code
         (is (= (:marks (nth content 0)) [{:type "strong"}]))
         (is (= (:marks (nth content 2)) [{:type "em"}]))
         (is (= (:marks (nth content 4)) [{:type "strike"}]))
@@ -399,7 +400,7 @@
   (testing "extracts all pattern types"
     (let
       [text
-         "**bold** *italic* `code` ~~strike~~ [link](url) https://example.com"
+       "**bold** *italic* `code` ~~strike~~ [link](url) https://example.com"
        result (adf/extract-formatting-patterns text)]
       (is (>= (count result) 6)) ; Should find all 6 patterns
       (is (some #(= (:type %) :bold) result))
@@ -438,8 +439,8 @@
           (is (= (:type first-header) "tableHeader")))))
     ;; Table with formatting
     (let [result
-            (adf/markdown->adf
-              "| **Name** | *Role* |\n|----------|--------|\n| John | `dev` |")]
+          (adf/markdown->adf
+            "| **Name** | *Role* |\n|----------|--------|\n| John | `dev` |")]
       (let [table (first (:content result))
             header-row (first (:content table))
             first-header (first (:content header-row))
@@ -462,11 +463,11 @@
     ;; Everything together
     (let
       [result
-         (adf/markdown->adf
-           "# Title\n\n**Bold** and *italic* text.\n\n> This is a quote\n\n```clojure\n(+ 1 2)\n```\n\n- List item\n\n| Col1 | Col2 |\n|------|------|\n| A    | B    |\n\n---")]
+       (adf/markdown->adf
+         "# Title\n\n**Bold** and *italic* text.\n\n> This is a quote\n\n```clojure\n(+ 1 2)\n```\n\n- List item\n\n| Col1 | Col2 |\n|------|------|\n| A    | B    |\n\n---")]
       (let [content (:content result)]
         (is (>= (count content) 6)) ; At least: heading, paragraph,
-                                    ; blockquote, code, list, table, rule
+        ;; blockquote, code, list, table, rule
         (is (= (:type (nth content 0)) "heading"))
         (is (= (:type (nth content 1)) "paragraph"))
         (is (= (:type (nth content 2)) "blockquote"))

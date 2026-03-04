@@ -1,18 +1,23 @@
 (ns lib.commands
   "Individual command implementations for Crucible CLI"
-  (:require [babashka.fs :as fs]
-            [babashka.process :as process]
-            [clojure.string :as str]
-            [lib.ai :as ai]
-            [lib.commands.doctor :as doctor]
-            [lib.commands.logging :as logging]
-            [lib.commands.pipe :as pipe]
-            [lib.config :as config]
-            [lib.daily-log :as daily-log]
-            [lib.jira :as jira]
-            [lib.process-detection :as process-detection])
-  (:import (java.time LocalDateTime)
-           (java.time.format DateTimeFormatter)))
+  (:require
+    [babashka.fs :as fs]
+    [babashka.process :as process]
+    [clojure.string :as str]
+    [lib.ai :as ai]
+    [lib.commands.doctor :as doctor]
+    [lib.commands.logging :as logging]
+    [lib.commands.pipe :as pipe]
+    [lib.config :as config]
+    [lib.daily-log :as daily-log]
+    [lib.jira :as jira]
+    [lib.process-detection :as process-detection])
+  (:import
+    (java.time
+      LocalDateTime)
+    (java.time.format
+      DateTimeFormatter)))
+
 
 (defn log-command
   [subcommand & args]
@@ -22,17 +27,22 @@
               (daily-log/open-daily-log))
     (println (str "Unknown log subcommand: " subcommand))))
 
+
 ;; Re-exported from logging namespace
 (def process-stdin-input logging/process-stdin-input)
+
 
 ;; Re-exported from logging namespace
 (def detect-command-info logging/detect-command-info)
 
+
 ;; Re-exported from logging namespace
 (def format-log-entry logging/format-log-entry)
 
+
 ;; Re-exported from logging namespace
 (def insert-log-content logging/insert-log-content)
+
 
 ;; =============================================================================
 ;; Pipe Command Components
@@ -45,8 +55,10 @@
 ;; Re-exported from logging namespace
 (def process-pipe-input logging/process-pipe-input)
 
+
 ;; Re-export from pipe namespace for backward compatibility
 (def pipe-command pipe/pipe-command)
+
 
 (defn inspect-ticket-command
   "Inspect a Jira ticket to see all its fields including custom fields"
@@ -109,7 +121,7 @@
                       (println (str "  " field-name ": " display-value)))))))
             (println "\n=== Configuration Helper ===")
             (println
-             "To use these custom fields in your config, add to crucible.edn:")
+              "To use these custom fields in your config, add to crucible.edn:")
             (println "```clojure")
             (println ":jira {:custom-fields {")
             (when (seq custom-fields)
@@ -122,6 +134,7 @@
                   (println (str "  :" (name field-key) " " sample-value)))))
             (println "}}")
             (println "```")))))))
+
 
 ;; =============================================================================
 ;; Doctor Command Components
@@ -138,23 +151,24 @@
         make-status
         (fn [config config-type]
           (->
-           {:category "Config"}
-           (cond->
-            (not (:exists config))
-             (assoc :level
-                    :info :message
-                    (str config-type " config " (:path config) " (not found)"))
-             (not (:readable config)) (assoc :level
-                                             :error :message
-                                             (str config-type
-                                                  " config "
-                                                  (:path config)
-                                                  " (not readable)"))
-             :else
-             (assoc :level
-                    :ok :message
-                    (str config-type " config " (:path config) " (loaded)")))))]
+            {:category "Config"}
+            (cond->
+              (not (:exists config))
+              (assoc :level
+                     :info :message
+                     (str config-type " config " (:path config) " (not found)"))
+              (not (:readable config)) (assoc :level
+                                              :error :message
+                                              (str config-type
+                                                   " config "
+                                                   (:path config)
+                                                   " (not readable)"))
+              :else
+              (assoc :level
+                     :ok :message
+                     (str config-type " config " (:path config) " (loaded)")))))]
     [(make-status project-config "Project") (make-status xdg-config "User")]))
+
 
 (defn- check-environment-variables
   "Check environment variables and return status information.
@@ -174,6 +188,7 @@
       :message
       (str "Environment variables " set-count "/" total-count " set")}]))
 
+
 (defn- check-password-manager
   "Check if password manager is available.
    Returns a vector of maps with :level :category :message keys."
@@ -189,6 +204,7 @@
       :message (if pass-available
                  "Password manager pass available"
                  "Password manager pass not found")}]))
+
 
 (defn- check-workspace-directories
   "Check workspace directories and return status information.
@@ -218,6 +234,7 @@
                                                      " (missing)")})))]
     (concat base-statuses missing-statuses)))
 
+
 (defn- check-jira-connection
   "Check Jira connection and return status information.
    Returns a vector of maps with :level :category :message keys."
@@ -240,6 +257,7 @@
     [{:level :error,
       :category "Jira",
       :message "Missing configuration (base-url, username, or api-token)"}]))
+
 
 (defn- check-sprint-information
   "Check current sprint information and return status information.
@@ -265,7 +283,7 @@
                               :category "Sprint",
                               :message (str "Assigned tickets: "
                                             (count (:assigned-tickets
-                                                    sprint-info)))}]
+                                                     sprint-info)))}]
               debug-status (when (:debug jira-config)
                              {:level :info,
                               :category "Sprint",
@@ -290,6 +308,7 @@
         [{:level :warning,
           :category "Sprint",
           :message (str "Could not fetch sprint info: " (.getMessage e))}]))))
+
 
 (defn- check-ai-configuration
   "Check AI configuration and connectivity.
@@ -323,6 +342,7 @@
         :message "Enabled but missing gateway-url or api-key"}])
     [{:level :info, :category "AI", :message "Disabled in configuration"}]))
 
+
 (defn- check-editor-configuration
   "Check editor configuration and availability.
    Returns a vector of maps with :level :category :message keys."
@@ -345,8 +365,10 @@
       :category "Editor",
       :message "No editor configured (set EDITOR or :editor in config)"}]))
 
+
 ;; Re-export from doctor namespace for backward compatibility
 (def doctor-command doctor/doctor-command)
+
 
 (defn take-command
   "Take ownership of a Jira ticket: assign to self and add to current sprint"
@@ -402,6 +424,7 @@
           (when-let [base-url (:base-url jira-config)]
             (println (str "URL: " base-url "/browse/" ticket-id))))))))
 
+
 (defn init-prompt-command
   "Initialize AI prompts by copying default templates to user workspace"
   [_args]
@@ -428,16 +451,16 @@
       ;; Validate configuration
       (when-not prompts-dir
         (println
-         (config/format-error
-          "Workspace prompts directory not configured. Check your config file."))
+          (config/format-error
+            "Workspace prompts directory not configured. Check your config file."))
         (System/exit 1))
 
       ;; Check if all source templates exist
       (doseq [{:keys [name source]} file-pairs]
         (when-not (fs/exists? source)
           (println
-           (config/format-error
-            (str "Default prompt template '" name "' not found. This might be a development build issue.")))
+            (config/format-error
+              (str "Default prompt template '" name "' not found. This might be a development build issue.")))
           (System/exit 1)))
 
       ;; Ensure prompts directory exists
@@ -465,7 +488,7 @@
       ;; Success message
       (println)
       (println (config/format-success
-                "AI prompt templates initialized successfully!"))
+                 "AI prompt templates initialized successfully!"))
       (println)
       (println "Templates copied to:")
       (println (str "  " prompts-dir "/"))

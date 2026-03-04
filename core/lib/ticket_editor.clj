@@ -1,10 +1,14 @@
 (ns lib.ticket-editor
   "Ticket creation and editing functionality for Crucible"
-  (:require [babashka.fs :as fs]
-            [babashka.process :as process]
-            [clojure.string :as str])
-  (:import (java.time LocalDateTime)
-           (java.time.format DateTimeFormatter)))
+  (:require
+    [babashka.fs :as fs]
+    [babashka.process :as process]
+    [clojure.string :as str])
+  (:import
+    (java.time
+      LocalDateTime)
+    (java.time.format
+      DateTimeFormatter)))
 
 
 (defn launch-editor
@@ -161,30 +165,30 @@
      (try (spit (str temp-file) template)
           (let [editor-result (launch-editor temp-file)]
             (cond (:error editor-result)
-                    ;; Editor launch failed
-                    (do (fs/delete temp-file) editor-result)
+                  ;; Editor launch failed
+                  (do (fs/delete temp-file) editor-result)
                   (= 0 (get-in editor-result [:result :exit-code]))
-                    ;; Editor exited successfully
-                    (let [content (slurp (str temp-file))
-                          parsed (parse-editor-content content)]
-                      (fs/delete temp-file)
-                      (if parsed
-                        ;; Save draft copy for recovery and add draft path
-                        ;; to result
-                        (let [draft-path (save-draft-copy content)]
-                          {:success true,
-                           :result (assoc parsed :draft-path draft-path)})
-                        ;; No valid content parsed
-                        {:error :no-content,
-                         :message "No valid ticket content found",
-                         :context {:template template}}))
+                  ;; Editor exited successfully
+                  (let [content (slurp (str temp-file))
+                        parsed (parse-editor-content content)]
+                    (fs/delete temp-file)
+                    (if parsed
+                      ;; Save draft copy for recovery and add draft path
+                      ;; to result
+                      (let [draft-path (save-draft-copy content)]
+                        {:success true,
+                         :result (assoc parsed :draft-path draft-path)})
+                      ;; No valid content parsed
+                      {:error :no-content,
+                       :message "No valid ticket content found",
+                       :context {:template template}}))
                   :else
-                    ;; Non-zero exit code, user cancelled
-                    (do (fs/delete temp-file)
-                        {:error :user-cancelled,
-                         :message "User cancelled ticket creation",
-                         :context {:exit-code (get-in editor-result
-                                                      [:result :exit-code])}})))
+                  ;; Non-zero exit code, user cancelled
+                  (do (fs/delete temp-file)
+                      {:error :user-cancelled,
+                       :message "User cancelled ticket creation",
+                       :context {:exit-code (get-in editor-result
+                                                    [:result :exit-code])}})))
           (catch Exception e
             (when (fs/exists? temp-file) (fs/delete temp-file))
             {:error :editor-operation-failed,
@@ -199,9 +203,9 @@
                                         :suffix ".md"})
         content (str "# AI-Enhanced Ticket Review\n\n"
                      "# The ticket below has been enhanced by AI.\n"
-                       "# Review and make any final edits.\n"
+                     "# Review and make any final edits.\n"
                      "# Save and exit (exit code 0) to create the ticket.\n"
-                       "# Exit without saving (exit code non-0) to cancel.\n\n"
+                     "# Exit without saving (exit code non-0) to cancel.\n\n"
                      "---\n\n" title
                      "\n\n" (if (str/blank? description)
                               "<!-- No description -->"
@@ -209,26 +213,26 @@
     (try (spit (str temp-file) content)
          (let [editor-result (launch-editor temp-file)]
            (cond (:error editor-result)
-                   ;; Editor launch failed
-                   (do (fs/delete temp-file) editor-result)
+                 ;; Editor launch failed
+                 (do (fs/delete temp-file) editor-result)
                  (= 0 (get-in editor-result [:result :exit-code]))
-                   ;; Editor exited successfully
-                   (let [edited-content (slurp (str temp-file))
-                         parsed (parse-editor-content edited-content)]
-                     (fs/delete temp-file)
-                     (if parsed
-                       {:success true, :result parsed}
-                       {:error :no-content,
-                        :message "No valid content after review",
-                        :context {:original-title title,
-                                  :original-description description}}))
+                 ;; Editor exited successfully
+                 (let [edited-content (slurp (str temp-file))
+                       parsed (parse-editor-content edited-content)]
+                   (fs/delete temp-file)
+                   (if parsed
+                     {:success true, :result parsed}
+                     {:error :no-content,
+                      :message "No valid content after review",
+                      :context {:original-title title,
+                                :original-description description}}))
                  :else
-                   ;; Non-zero exit code, user cancelled
-                   (do (fs/delete temp-file)
-                       {:error :review-cancelled,
-                        :message "User cancelled AI review",
-                        :context {:exit-code (get-in editor-result
-                                                     [:result :exit-code])}})))
+                 ;; Non-zero exit code, user cancelled
+                 (do (fs/delete temp-file)
+                     {:error :review-cancelled,
+                      :message "User cancelled AI review",
+                      :context {:exit-code (get-in editor-result
+                                                   [:result :exit-code])}})))
          (catch Exception e
            (when (fs/exists? temp-file) (fs/delete temp-file))
            {:error :review-operation-failed,

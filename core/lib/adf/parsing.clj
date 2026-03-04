@@ -1,7 +1,9 @@
 (ns lib.adf.parsing
   "Markdown to ADF parsing and conversion logic"
-  (:require [clojure.string :as str]
-            [lib.adf.nodes :as nodes]))
+  (:require
+    [clojure.string :as str]
+    [lib.adf.nodes :as nodes]))
+
 
 ;; =============================================================================
 ;; Pattern Matching and Inline Formatting
@@ -18,7 +20,7 @@
             end (.end matcher)
             full-match (.group matcher)
             inner-text
-              (if (> (.groupCount matcher) 0) (.group matcher 1) full-match)
+            (if (> (.groupCount matcher) 0) (.group matcher 1) full-match)
             ;; For URLs, both text and href should be the same
             href (if (= type :url)
                    full-match
@@ -32,6 +34,7 @@
         (recur matcher (conj matches match)))
       matches)))
 
+
 (def ^:private formatting-patterns
   "Configuration map for markdown formatting patterns."
   {:bold #"\*\*(.+?)\*\*",
@@ -40,6 +43,7 @@
    :custom-link #"\[([^\]]+)\]\(([^)]+)\)",
    :url #"https?://[^\s]+",
    :strike #"~~([^~]+)~~"})
+
 
 (defn find-pattern-matches
   "Find matches for a specific pattern type in text.
@@ -50,6 +54,7 @@
     (when-let [pattern (formatting-patterns type)]
       (find-all-matches pattern type text))))
 
+
 (defn remove-overlapping-matches
   "Remove overlapping matches, keeping the earlier ones.
    Matches should be sorted by :start position."
@@ -58,8 +63,9 @@
             (if (or (empty? acc) (>= (:start match) (:end (last acc))))
               (conj acc match)
               acc))
-    []
-    matches))
+          []
+          matches))
+
 
 (defn extract-formatting-patterns
   "Extract all formatting patterns from text, sorted by position with overlaps removed."
@@ -70,6 +76,7 @@
          (mapcat #(find-pattern-matches text %))
          (sort-by :start)
          remove-overlapping-matches)))
+
 
 (defn- create-formatted-node
   "Create a formatted ADF text node based on match type and content."
@@ -85,6 +92,7 @@
     :url (nodes/create-text-node (:text match)
                                  [(nodes/create-link-mark (:href match))])))
 
+
 (defn- add-plain-text-if-needed
   "Add plain text node if there's content between current position and match start."
   [nodes text pos match-start]
@@ -92,12 +100,14 @@
     (conj nodes (nodes/create-text-node (subs text pos match-start)))
     nodes))
 
+
 (defn- add-remaining-text-if-needed
   "Add any remaining plain text after all matches are processed."
   [nodes text pos]
   (if (< pos (count text))
     (conj nodes (nodes/create-text-node (subs text pos)))
     nodes))
+
 
 (defn build-content-nodes
   "Build ADF content nodes from text and formatting matches.
@@ -107,20 +117,21 @@
     (if (str/blank? text) [] [(nodes/create-text-node text)])
     ;; Build content nodes using reduce for functional style
     (let [result-with-pos
-            (reduce
-              (fn [[nodes pos] match]
-                (let [;; Add text before match (if any)
-                      nodes-with-prefix
-                        (add-plain-text-if-needed nodes text pos (:start match))
-                      ;; Create formatted node
-                      formatted-node (create-formatted-node match)
-                      updated-nodes (conj nodes-with-prefix formatted-node)]
-                  [updated-nodes (:end match)]))
-              [[] 0]
-              matches)
+          (reduce
+            (fn [[nodes pos] match]
+              (let [;; Add text before match (if any)
+                    nodes-with-prefix
+                    (add-plain-text-if-needed nodes text pos (:start match))
+                    ;; Create formatted node
+                    formatted-node (create-formatted-node match)
+                    updated-nodes (conj nodes-with-prefix formatted-node)]
+                [updated-nodes (:end match)]))
+            [[] 0]
+            matches)
           [final-nodes final-pos] result-with-pos]
       ;; Add any remaining text
       (add-remaining-text-if-needed final-nodes text final-pos))))
+
 
 (defn parse-inline-formatting
   "Parse inline markdown formatting (bold, italic, code, links) in text.
@@ -133,6 +144,7 @@
          extract-formatting-patterns
          (build-content-nodes text))))
 
+
 ;; =============================================================================
 ;; Table Parsing
 ;; =============================================================================
@@ -143,41 +155,42 @@
   (when (seq lines)
     (let [;; Filter out separator lines (e.g., |---|---|)
           content-lines
-            (remove #(re-matches #"^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$"
-                                 %)
-              lines)
+          (remove #(re-matches #"^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$"
+                               %)
+                  lines)
           ;; Parse table rows
           parsed-rows
-            (map (fn [line-idx line]
-                   (let [;; Split by | and clean up cells
-                         raw-cells (str/split line #"\|")
-                         ;; Remove empty cells from start/end (due to
-                         ;; leading/trailing |)
-                         cells (if (str/blank? (first raw-cells))
-                                 (drop 1 raw-cells)
-                                 raw-cells)
-                         cells (if (and (seq cells) (str/blank? (last cells)))
-                                 (drop-last cells)
-                                 cells)
-                         ;; Clean and parse cell content
-                         cleaned-cells
-                           (map (fn [cell]
-                                  (let [content (str/trim cell)]
-                                    (if (str/blank? content)
-                                      [(nodes/create-paragraph
-                                         [(nodes/create-text-node "")])]
-                                      [(nodes/create-paragraph
-                                         (parse-inline-formatting content))])))
-                             cells)]
-                     ;; First row is headers, rest are data
-                     (if (= line-idx 0)
-                       (nodes/create-table-row
-                         (map #(nodes/create-table-header %) cleaned-cells))
-                       (nodes/create-table-row (map #(nodes/create-table-cell %)
-                                                 cleaned-cells)))))
-              (range)
-              content-lines)]
+          (map (fn [line-idx line]
+                 (let [;; Split by | and clean up cells
+                       raw-cells (str/split line #"\|")
+                       ;; Remove empty cells from start/end (due to
+                       ;; leading/trailing |)
+                       cells (if (str/blank? (first raw-cells))
+                               (drop 1 raw-cells)
+                               raw-cells)
+                       cells (if (and (seq cells) (str/blank? (last cells)))
+                               (drop-last cells)
+                               cells)
+                       ;; Clean and parse cell content
+                       cleaned-cells
+                       (map (fn [cell]
+                              (let [content (str/trim cell)]
+                                (if (str/blank? content)
+                                  [(nodes/create-paragraph
+                                     [(nodes/create-text-node "")])]
+                                  [(nodes/create-paragraph
+                                     (parse-inline-formatting content))])))
+                            cells)]
+                   ;; First row is headers, rest are data
+                   (if (= line-idx 0)
+                     (nodes/create-table-row
+                       (map #(nodes/create-table-header %) cleaned-cells))
+                     (nodes/create-table-row (map #(nodes/create-table-cell %)
+                                                  cleaned-cells)))))
+               (range)
+               content-lines)]
       (when (seq parsed-rows) (nodes/create-table parsed-rows)))))
+
 
 ;; =============================================================================
 ;; List Parsing
@@ -188,17 +201,20 @@
   [lines list-type]
   (letfn
     [(get-indent-level [line] (count (take-while #(= % \space) line)))
-     (get-line-type [line]
+     (get-line-type
+       [line]
        (cond (re-matches #"^\s*- .*" line) :bullet
              (re-matches #"^\s*\d+\.\s.*" line) :ordered
              :else :other))
-     (parse-item-content [line]
+     (parse-item-content
+       [line]
        (let [trimmed (str/trim line)]
          (cond (re-matches #"^- .*" trimmed) (str/trim (subs trimmed 1))
                (re-matches #"^\d+\.\s.*" trimmed)
-                 (str/trim (subs trimmed (inc (.indexOf trimmed ". "))))
+               (str/trim (subs trimmed (inc (.indexOf trimmed ". "))))
                :else trimmed)))
-     (build-nested-structure [items current-level]
+     (build-nested-structure
+       [items current-level]
        (->>
          items
          (reduce
@@ -208,37 +224,37 @@
                (cond
                  ;; Item at current level - add it
                  (= level current-level)
-                   (let [nested-items (take-while #(> (:level %) current-level)
-                                                  remaining)
-                         rest-items (drop-while #(> (:level %) current-level)
+                 (let [nested-items (take-while #(> (:level %) current-level)
                                                 remaining)
-                         nested-list
-                           (when (seq nested-items)
-                             (let [nested-level (apply min
-                                                  (map :level nested-items))
-                                   first-nested-type (:line-type
-                                                       (first nested-items))
-                                   nested-list-type (if (= first-nested-type
-                                                           :ordered)
-                                                      :ordered-list
-                                                      :bullet-list)]
-                               (parse-nested-list (map :original nested-items)
-                                                  nested-list-type)))
-                         list-item-content
-                           (if nested-list
-                             [(nodes/create-paragraph (parse-inline-formatting
-                                                        content)) nested-list]
-                             [(nodes/create-paragraph (parse-inline-formatting
-                                                        content))])]
-                     {:result (conj result
-                                    (nodes/create-list-item list-item-content)),
-                      :remaining rest-items})
+                       rest-items (drop-while #(> (:level %) current-level)
+                                              remaining)
+                       nested-list
+                       (when (seq nested-items)
+                         (let [nested-level (apply min
+                                                   (map :level nested-items))
+                               first-nested-type (:line-type
+                                                   (first nested-items))
+                               nested-list-type (if (= first-nested-type
+                                                       :ordered)
+                                                  :ordered-list
+                                                  :bullet-list)]
+                           (parse-nested-list (map :original nested-items)
+                                              nested-list-type)))
+                       list-item-content
+                       (if nested-list
+                         [(nodes/create-paragraph (parse-inline-formatting
+                                                    content)) nested-list]
+                         [(nodes/create-paragraph (parse-inline-formatting
+                                                    content))])]
+                   {:result (conj result
+                                  (nodes/create-list-item list-item-content)),
+                    :remaining rest-items})
                  ;; Item at deeper level - skip
                  (> level current-level) {:result result, :remaining remaining}
                  ;; Item at shallower level - return current result
                  (< level current-level) (reduced {:result result,
                                                    :remaining
-                                                     (cons item remaining)}))))
+                                                   (cons item remaining)}))))
            {:result [], :remaining items})
          :result))]
     (when (seq lines)
@@ -252,6 +268,7 @@
         (if (= list-type :bullet-list)
           (nodes/create-bullet-list nested-structure)
           (nodes/create-ordered-list nested-structure))))))
+
 
 ;; =============================================================================
 ;; Block-Level Parsing
@@ -268,6 +285,7 @@
    :horizontal-rule #"^-{3,}$",
    :table-row #".*\|.*"})
 
+
 (defn- classify-line
   "Classify a markdown line by its type and extract relevant data."
   [line last-group]
@@ -277,25 +295,26 @@
     (cond
       ;; Handle code block transitions
       (and in-code-block? (re-find (:code-block-end line-patterns) line))
-        {:type :code-block-end}
+      {:type :code-block-end}
       in-code-block? {:type :code-block-content, :line line}
       (re-find (:code-block-start line-patterns) line)
-        {:type :code-block-start, :language (str/trim (subs line 3))}
+      {:type :code-block-start, :language (str/trim (subs line 3))}
       ;; Other line types
       (re-find (:header line-patterns) line)
-        (let [level (count (take-while #(= % \#) line))
-              content (str/trim (subs line level))]
-          {:type :header, :level level, :content content})
+      (let [level (count (take-while #(= % \#) line))
+            content (str/trim (subs line level))]
+        {:type :header, :level level, :content content})
       (re-find (:bullet-list line-patterns) line) {:type :bullet-list,
                                                    :line line}
       (re-find (:ordered-list line-patterns) line) {:type :ordered-list,
                                                     :line line}
       (re-find (:blockquote line-patterns) line)
-        {:type :blockquote, :content (str/trim (subs line 1))}
+      {:type :blockquote, :content (str/trim (subs line 1))}
       (re-find (:horizontal-rule line-patterns) line) {:type :horizontal-rule}
       (re-find (:table-row line-patterns) line) {:type :table-row, :line line}
       (str/blank? line) {:type :blank}
       :else {:type :paragraph, :content line})))
+
 
 (defn- group-consecutive-lines
   "Group consecutive lines of the same type together for processing."
@@ -318,41 +337,42 @@
                                                        conj
                                                        (:line line-data))
           (= line-type :code-block-end)
-            (assoc-in groups [(dec (count groups)) :closed?] true)
+          (assoc-in groups [(dec (count groups)) :closed?] true)
           ;; Group consecutive lines of same type
           (and (seq groups) (= (:type (last groups)) line-type))
-            (case line-type
-              :paragraph (update-in groups
-                                    [(dec (count groups)) :content]
-                                    str
-                                    " "
-                                    (:content line-data))
-              (:bullet-list :ordered-list :table-row)
-                (update-in groups
-                           [(dec (count groups)) :lines]
-                           conj
-                           (:line line-data))
-              :blockquote (update-in groups
-                                     [(dec (count groups)) :content]
-                                     str
-                                     " "
-                                     (:content line-data))
-              groups)
+          (case line-type
+            :paragraph (update-in groups
+                                  [(dec (count groups)) :content]
+                                  str
+                                  " "
+                                  (:content line-data))
+            (:bullet-list :ordered-list :table-row)
+            (update-in groups
+                       [(dec (count groups)) :lines]
+                       conj
+                       (:line line-data))
+            :blockquote (update-in groups
+                                   [(dec (count groups)) :content]
+                                   str
+                                   " "
+                                   (:content line-data))
+            groups)
           ;; Start new group
           :else
-            (case line-type
-              :blank groups ; Skip blank lines
-              :paragraph
-                (conj groups {:type :paragraph, :content (:content line-data)})
-              (:bullet-list :ordered-list :table-row)
-                (conj groups {:type line-type, :lines [(:line line-data)]})
-              :blockquote
-                (conj groups {:type :blockquote, :content (:content line-data)})
-              :header (conj groups line-data)
-              :horizontal-rule (conj groups line-data)
-              groups))))
+          (case line-type
+            :blank groups ; Skip blank lines
+            :paragraph
+            (conj groups {:type :paragraph, :content (:content line-data)})
+            (:bullet-list :ordered-list :table-row)
+            (conj groups {:type line-type, :lines [(:line line-data)]})
+            :blockquote
+            (conj groups {:type :blockquote, :content (:content line-data)})
+            :header (conj groups line-data)
+            :horizontal-rule (conj groups line-data)
+            groups))))
     []
     lines))
+
 
 (defn- convert-group-to-adf
   "Convert a group of similar lines into appropriate ADF nodes."
@@ -376,6 +396,7 @@
                                          (:language group))
     nil))
 
+
 (defn parse-block-elements
   "Parse markdown text into ADF block elements."
   [text]
@@ -384,6 +405,7 @@
          group-consecutive-lines
          (map convert-group-to-adf)
          (filter some?))))
+
 
 ;; =============================================================================
 ;; Main Conversion Functions
@@ -415,5 +437,6 @@
                                [(nodes/create-paragraph [(nodes/create-text-node
                                                            text)])]
                                blocks)))))
+
 
 (def text->adf markdown->adf)

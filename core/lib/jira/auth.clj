@@ -1,8 +1,10 @@
 (ns lib.jira.auth
   "Core Jira authentication and HTTP request utilities"
-  (:require [babashka.http-client :as http]
-            [cheshire.core :as json]
-            [clojure.string :as str]))
+  (:require
+    [babashka.http-client :as http]
+    [cheshire.core :as json]
+    [clojure.string :as str]))
+
 
 (defn make-auth-header
   "Create Basic Auth header from username and API token"
@@ -15,12 +17,14 @@
        (.encodeToString (java.util.Base64/getEncoder))
        (str "Basic ")))
 
+
 (defn- log-timestamp
   "Generate formatted timestamp for debug logging"
   []
   (.format (java.time.LocalDateTime/now)
            (java.time.format.DateTimeFormatter/ofPattern
              "yyyy-MM-dd HH:mm:ss")))
+
 
 (defn- debug-log
   "Helper function for debug logging with timestamp"
@@ -29,6 +33,7 @@
     (println (str "[" (log-timestamp)
                   "] [JIRA-DEBUG] " (str/join " " messages)))))
 
+
 (defn- log-request-debug
   "Log outgoing request details"
   [method url request-opts]
@@ -36,6 +41,7 @@
   (when-let [query-params (:query-params request-opts)]
     (debug-log "Query params:" query-params))
   (when-let [body (:body request-opts)] (debug-log "Request body:" body)))
+
 
 (defn- log-response-debug
   "Log response details"
@@ -48,6 +54,7 @@
             (debug-log "Issues count:" (count (:issues body))))
           (when (< (count (str body)) 1000) (debug-log "Response body:" body)))
       (debug-log "Response body:" body))))
+
 
 (defn jira-request
   "Make an authenticated request to Jira API.
@@ -72,31 +79,32 @@
           status (:status response)
           ;; Handle error responses (4xx, 5xx) differently from success
           parsed-response
-            (if (and status (>= status 400))
-              ;; Error response - keep raw body text, don't try to parse
-              ;; JSON
-              (update response
-                      :body
-                      (fn [body]
-                        (when body
-                          {:error :api-error,
-                           :status status,
-                           :message (if (string? body)
-                                      body
-                                      (str "HTTP " status " error"))})))
-              ;; Success response - parse JSON
-              (update response
-                      :body
-                      (fn [body]
-                        (when body
-                          (try (json/parse-string body true)
-                               (catch Exception e
-                                 {:error :invalid-json,
-                                  :message (.getMessage e),
-                                  :body-preview
-                                    (subs body 0 (min 200 (count body)))}))))))]
+          (if (and status (>= status 400))
+            ;; Error response - keep raw body text, don't try to parse
+            ;; JSON
+            (update response
+                    :body
+                    (fn [body]
+                      (when body
+                        {:error :api-error,
+                         :status status,
+                         :message (if (string? body)
+                                    body
+                                    (str "HTTP " status " error"))})))
+            ;; Success response - parse JSON
+            (update response
+                    :body
+                    (fn [body]
+                      (when body
+                        (try (json/parse-string body true)
+                             (catch Exception e
+                               {:error :invalid-json,
+                                :message (.getMessage e),
+                                :body-preview
+                                (subs body 0 (min 200 (count body)))}))))))]
       (when debug (log-response-debug response parsed-response))
       parsed-response)))
+
 
 (defn test-connection
   "Test Jira connection and authentication.
@@ -118,6 +126,7 @@
                          (:reason-phrase response)
                          (str "HTTP " status " error"))),
        :status status})))
+
 
 (defn get-user-info
   "Get current user information"

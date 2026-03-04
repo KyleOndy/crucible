@@ -1,13 +1,19 @@
 (ns lib.daily-log
   "Daily log management functionality for Crucible"
-  (:require [babashka.fs :as fs]
-            [babashka.process :as process]
-            [clojure.string :as str]
-            [lib.config :as config]
-            [lib.jira :as jira])
-  (:import (java.time LocalDate)
-           (java.time.format DateTimeFormatter)
-           (java.util Locale)))
+  (:require
+    [babashka.fs :as fs]
+    [babashka.process :as process]
+    [clojure.string :as str]
+    [lib.config :as config]
+    [lib.jira :as jira])
+  (:import
+    (java.time
+      LocalDate)
+    (java.time.format
+      DateTimeFormatter)
+    (java.util
+      Locale)))
+
 
 (defn get-date-info
   "Returns map with formatted date information for template substitution"
@@ -19,6 +25,7 @@
     {:date (.toString today),
      :day-name (.format today day-formatter),
      :full-date (.format today full-formatter)}))
+
 
 (defn process-template
   "Replace template variables with actual values"
@@ -34,12 +41,14 @@
       (str/replace "{{DAY_NAME}}" (:day-name date-info))
       (str/replace "{{FULL_DATE}}" (:full-date date-info))))
 
+
 (defn ensure-log-directory
   "Create logs/daily directory if it doesn't exist, using configured paths"
   [config]
   (let [log-dir (fs/path (get-in config [:workspace :logs-dir]) "daily")]
     (when-not (fs/exists? log-dir) (fs/create-dirs log-dir))
     (str log-dir)))
+
 
 (defn get-daily-log-path
   "Get the path for today's daily log file, using configured paths"
@@ -50,6 +59,7 @@
         filename (str (:date date-info) ".md")]
     (fs/path log-dir filename)))
 
+
 (defn get-log-path-for-date
   "Get daily log path for specific date string (YYYY-MM-DD)"
   [date-str]
@@ -57,6 +67,7 @@
         log-dir (ensure-log-directory config)
         filename (str date-str ".md")]
     (fs/path log-dir filename)))
+
 
 (defn create-daily-log-from-template
   "Create daily log file from template if it doesn't exist"
@@ -72,6 +83,7 @@
         (spit (str log-path)
               (str "# " (:full-date date-info) " - Daily Log\n\n"))))))
 
+
 (defn launch-editor
   "Launch editor with the given file path. Returns structured result with exit code."
   [file-path]
@@ -83,6 +95,7 @@
        :message "EDITOR environment variable not set",
        :context {:action :exit-with-error}})))
 
+
 (defn open-daily-log
   "Open today's daily log in the configured editor"
   []
@@ -90,22 +103,23 @@
     (create-daily-log-from-template log-path)
     (launch-editor log-path)))
 
+
 (defn open-log-for-relative-date
   "Open log for a date relative to today (negative numbers for past, 'yesterday' for -1)"
   [date-spec]
   (let [days-ago (cond (= date-spec "yesterday") 1
                        (string? date-spec)
-                         (try (let [num (Integer/parseInt date-spec)]
-                                (if (< num 0)
-                                  (- num) ; Convert negative to positive
-                                  num))
-                              (catch Exception _
-                                {:error :invalid-date-format,
-                                 :message (str "Invalid date specification: "
-                                               date-spec),
-                                 :context
-                                   {:help "Use 'yesterday', '-1', '-2', etc.",
-                                    :action :exit-with-error}}))
+                       (try (let [num (Integer/parseInt date-spec)]
+                              (if (< num 0)
+                                (- num) ; Convert negative to positive
+                                num))
+                            (catch Exception _
+                              {:error :invalid-date-format,
+                               :message (str "Invalid date specification: "
+                                             date-spec),
+                               :context
+                               {:help "Use 'yesterday', '-1', '-2', etc.",
+                                :action :exit-with-error}}))
                        (number? date-spec) (Math/abs date-spec)
                        :else {:error :invalid-date-format,
                               :message "Invalid date specification",
@@ -128,12 +142,13 @@
            :message (str "No log found for " date-str),
            :context {:date date-str, :action :exit-with-error}})))))
 
+
 (defn find-last-working-log
   "Find the most recent daily log file, going back up to configured days"
   []
   (let [config (config/load-config)
         max-days
-          (get-in config [:daily-workflow :start-day :max-look-back-days] 7)
+        (get-in config [:daily-workflow :start-day :max-look-back-days] 7)
         log-dir (ensure-log-directory config)
         today (LocalDate/now)]
     ;; Look backwards from yesterday up to max-days
@@ -147,6 +162,7 @@
              :date (str check-date),
              :days-ago days-back}
             (recur (inc days-back))))))))
+
 
 (defn extract-uncompleted-tasks
   "Extract uncompleted tasks from daily log content, preserving indentation for nested tasks"
@@ -164,10 +180,11 @@
                         ;; Remove the "- [ ] " part but keep the
                         ;; indentation
                         task-text
-                          (str/replace trimmed-line #"^-\s*\[\s*\]\s*" "")]
+                        (str/replace trimmed-line #"^-\s*\[\s*\]\s*" "")]
                     ;; Reconstruct with preserved indentation
                     (str (str/join "" (repeat indent-spaces " ")) task-text))))
            (filter #(not (str/blank? (str/trim %))))))))
+
 
 (defn load-previous-log-info
   "Load previous log file content with structured error handling"
@@ -189,6 +206,7 @@
             :message "Failed to read previous log file",
             :context {:log-path log-path, :exception (.getMessage e)}}))
     {:success true, :result nil}))
+
 
 (defn fetch-jira-context
   "Fetch Jira activity and sprint info with structured error handling"
@@ -225,6 +243,7 @@
     {:success true,
      :result {:jira-activity (fetch-activity), :sprint-info (fetch-sprint)}}))
 
+
 (defn build-context-map
   "Pure function to build final context map from loaded data"
   [last-log log-info-result jira-result]
@@ -246,6 +265,7 @@
      :jira-activity jira-activity,
      :sprint-info sprint-info}))
 
+
 (defn gather-start-day-context
   "Collect all context for start of day using decomposed I/O functions"
   []
@@ -259,13 +279,13 @@
         ;; I/O: Fetch Jira context
         jira-config (:jira config)
         activity-options
-          {:activity-days (get start-day-config :jira-activity-days 5),
-           :exclude-own-activity
-             (get start-day-config :jira-exclude-own-activity true),
-           :activity-types (get start-day-config
-                                :jira-activity-types
-                                ["status" "assignee" "priority" "resolution"]),
-           :max-activities (get start-day-config :jira-max-activities 10)}
+        {:activity-days (get start-day-config :jira-activity-days 5),
+         :exclude-own-activity
+         (get start-day-config :jira-exclude-own-activity true),
+         :activity-types (get start-day-config
+                              :jira-activity-types
+                              ["status" "assignee" "priority" "resolution"]),
+         :max-activities (get start-day-config :jira-max-activities 10)}
         jira-result (fetch-jira-context
                       jira-config
                       (:date last-log)
@@ -274,6 +294,7 @@
                       (get start-day-config :show-sprint-status true))]
     ;; Pure: Build final context map
     (build-context-map last-log log-info-result jira-result)))
+
 
 (defn build-context-sections
   "Build context sections from gathered data"
@@ -315,6 +336,7 @@
                              (concat ["Assigned tickets:"] sprint-tickets)))))
          (cond-> has-any-context? (concat ["" "---" ""])))))
 
+
 (defn add-context-sections
   "Add context sections after the main header in daily log content"
   [base-content context]
@@ -330,12 +352,13 @@
           (let [before-lines (take (inc header-idx) lines)
                 after-lines (drop (inc header-idx) lines)
                 enhanced-lines
-                  (concat before-lines [""] context-sections after-lines)]
+                (concat before-lines [""] context-sections after-lines)]
             (str/join "\n" enhanced-lines))
           ;; No header found, prepend context
           (str/join "\n" (concat context-sections [""] lines))))
       ;; No context to add
       base-content)))
+
 
 (defn enhance-daily-log-with-context
   "Add context to today's daily log file if not already present"
@@ -348,6 +371,7 @@
       (when-not (str/includes? current-content "## Previous Context")
         (let [enhanced-content (add-context-sections current-content context)]
           (spit (str log-path) enhanced-content))))))
+
 
 (defn start-day-command
   "Main start-day implementation"

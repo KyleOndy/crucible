@@ -1,10 +1,12 @@
 (ns lib.commands.doctor
   "System health check and diagnostic commands for Crucible CLI"
-  (:require [babashka.process :as process]
-            [clojure.string :as str]
-            [lib.ai :as ai]
-            [lib.config :as config]
-            [lib.jira :as jira]))
+  (:require
+    [babashka.process :as process]
+    [clojure.string :as str]
+    [lib.ai :as ai]
+    [lib.config :as config]
+    [lib.jira :as jira]))
+
 
 ;; Status level configuration
 
@@ -15,6 +17,7 @@
    :error {:text "ERROR", :color config/red},
    :info {:text "INFO", :color config/blue}})
 
+
 (defn- format-status-line
   "Format a status line with appropriate coloring based on terminal support.
    Returns a formatted string ready for printing."
@@ -24,6 +27,7 @@
     (if (config/terminal-supports-color?)
       (str (color padded-level) " " category ": " message)
       (str padded-level " " category ": " message))))
+
 
 ;; Individual health check functions
 
@@ -55,52 +59,54 @@
       :category "System",
       :message (str "Working Directory " working-dir)}]))
 
+
 (defn- check-configuration-files
   "Check configuration file status and return status information.
    Returns a vector of maps with :level :category :message keys."
   [config-status]
   (let [{:keys [project-config xdg-config]} config-status
         project-status (cond (not (:exists project-config))
-                               {:level :info,
-                                :message (str "Project config "
-                                              (:path project-config)
-                                              " (not found)")}
+                             {:level :info,
+                              :message (str "Project config "
+                                            (:path project-config)
+                                            " (not found)")}
                              (not (:readable project-config))
-                               {:level :error,
-                                :message (str "Project config "
-                                              (:path project-config)
-                                              " (not readable)")}
+                             {:level :error,
+                              :message (str "Project config "
+                                            (:path project-config)
+                                            " (not readable)")}
                              :else {:level :ok,
                                     :message (str "Project config "
                                                   (:path project-config)
                                                   " (loaded)")})
         xdg-status
-          (cond (not (:exists xdg-config)) {:level :info,
+        (cond (not (:exists xdg-config)) {:level :info,
+                                          :message (str "User config "
+                                                        (:path xdg-config)
+                                                        " (not found)")}
+              (not (:readable xdg-config)) {:level :error,
                                             :message (str "User config "
                                                           (:path xdg-config)
-                                                          " (not found)")}
-                (not (:readable xdg-config)) {:level :error,
-                                              :message (str "User config "
-                                                            (:path xdg-config)
-                                                            " (not readable)")}
-                :else {:level :ok,
-                       :message
-                         (str "User config " (:path xdg-config) " (loaded)")})]
+                                                          " (not readable)")}
+              :else {:level :ok,
+                     :message
+                     (str "User config " (:path xdg-config) " (loaded)")})]
     [(assoc project-status :category "Config")
      (assoc xdg-status :category "Config")]))
+
 
 (defn- check-required-configuration
   "Check that required configuration values are present in final loaded config.
    Returns a vector of maps with :level :category :message keys."
   [config]
   (let [missing-values
-          (cond-> []
-            (not (get-in config [:jira :base-url])) (conj "jira.base-url")
-            (not (get-in config [:jira :username])) (conj "jira.username")
-            (not (get-in config [:jira :api-token])) (conj "jira.api-token")
-            (not (get-in config [:workspace :root-dir])) (conj
-                                                           "workspace.root-dir")
-            (not (:editor config)) (conj "editor"))
+        (cond-> []
+          (not (get-in config [:jira :base-url])) (conj "jira.base-url")
+          (not (get-in config [:jira :username])) (conj "jira.username")
+          (not (get-in config [:jira :api-token])) (conj "jira.api-token")
+          (not (get-in config [:workspace :root-dir])) (conj
+                                                         "workspace.root-dir")
+          (not (:editor config)) (conj "editor"))
         message (if (empty? missing-values)
                   "All required configuration present"
                   (str "Missing required config: "
@@ -108,6 +114,7 @@
                        " (add to config file or set env vars)"))
         level (if (empty? missing-values) :ok :error)]
     [{:level level, :category "Config", :message message}]))
+
 
 (defn- check-password-manager
   "Check if password manager is available.
@@ -124,6 +131,7 @@
       :message (if pass-available
                  "Password manager pass available"
                  "Password manager pass not found")}]))
+
 
 (defn- check-workspace-directories
   "Check workspace directories and return status information.
@@ -149,8 +157,9 @@
                                                " "
                                                (:path missing)
                                                " (missing)")})
-                           (:missing-list workspace-check))]
+                              (:missing-list workspace-check))]
     (concat base-statuses missing-statuses)))
+
 
 (defn- check-jira-connection
   "Check Jira connection and return status information.
@@ -174,6 +183,7 @@
     [{:level :error,
       :category "Jira",
       :message "Missing configuration (base-url, username, or api-token)"}]))
+
 
 (defn- check-sprint-information
   "Check current sprint information and return status information.
@@ -205,17 +215,17 @@
                               :category "Sprint",
                               :message (str "JQL Query: " (:jql sprint-info))})
               filter-status
-                (let [exclude-statuses (:sprint-exclude-statuses jira-config)
-                      show-done (:sprint-show-done-tickets jira-config)]
-                  (cond show-done {:level :info,
-                                   :category "Sprint",
-                                   :message
-                                     "Showing all tickets including Done"}
-                        exclude-statuses
-                          {:level :info,
-                           :category "Sprint",
-                           :message (str "Excluding statuses: "
-                                         (str/join ", " exclude-statuses))}))]
+              (let [exclude-statuses (:sprint-exclude-statuses jira-config)
+                    show-done (:sprint-show-done-tickets jira-config)]
+                (cond show-done {:level :info,
+                                 :category "Sprint",
+                                 :message
+                                 "Showing all tickets including Done"}
+                      exclude-statuses
+                      {:level :info,
+                       :category "Sprint",
+                       :message (str "Excluding statuses: "
+                                     (str/join ", " exclude-statuses))}))]
           (filter some? (concat base-statuses [debug-status filter-status])))
         [{:level :warning,
           :category "Sprint",
@@ -224,6 +234,7 @@
         [{:level :warning,
           :category "Sprint",
           :message (str "Could not fetch sprint info: " (.getMessage e))}]))))
+
 
 (defn- check-ai-configuration
   "Check AI configuration and connectivity.
@@ -239,13 +250,13 @@
           [{:level :ok,
             :category "AI",
             :message
-              (str "Authentication successful (" model ", " duration "ms)")}]
+            (str "Authentication successful (" model ", " duration "ms)")}]
           (case (:error test-result)
             :unauthorized [{:level :error,
                             :category "AI",
                             :message "Authentication failed - check API key"}]
             :timeout
-              [{:level :error, :category "AI", :message "Gateway timeout"}]
+            [{:level :error, :category "AI", :message "Gateway timeout"}]
             :rate-limited [{:level :warning,
                             :category "AI",
                             :message "Rate limited but accessible"}]
@@ -257,17 +268,18 @@
         :message "Enabled but missing gateway-url or api-key"}])
     [{:level :info, :category "AI", :message "Disabled in configuration"}]))
 
+
 (defn- check-editor-configuration
   "Check editor configuration and availability.
    Returns a vector of maps with :level :category :message keys."
   [config]
   (if-let [editor (or (:editor config) (System/getenv "EDITOR"))]
     (let [editor-path
-            (try (let [result (process/shell {:out :string, :err :string}
-                                             "which"
-                                             editor)]
-                   (if (= 0 (:exit result)) (str/trim (:out result)) nil))
-                 (catch Exception _ nil))]
+          (try (let [result (process/shell {:out :string, :err :string}
+                                           "which"
+                                           editor)]
+                 (if (= 0 (:exit result)) (str/trim (:out result)) nil))
+               (catch Exception _ nil))]
       (if editor-path
         [{:level :ok,
           :category "Editor",
@@ -278,6 +290,7 @@
     [{:level :warning,
       :category "Editor",
       :message "No editor configured (set EDITOR or :editor in config)"}]))
+
 
 ;; Main doctor command function
 

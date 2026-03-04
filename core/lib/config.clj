@@ -1,12 +1,15 @@
 (ns lib.config
   "Configuration management facade - delegates to specialized modules"
-  (:require [lib.config.core :as core]
-            [lib.config.validation :as validation]
-            [lib.config.formatting :as formatting]))
+  (:require
+    [lib.config.core :as core]
+    [lib.config.formatting :as formatting]
+    [lib.config.validation :as validation]))
+
 
 ;; Re-export core configuration constants and functions
 (def default-ai-prompt core/default-ai-prompt)
 (def default-config core/default-config)
+
 
 ;; Re-export core configuration functions
 (def expand-path core/expand-path)
@@ -27,6 +30,7 @@
 (def get-config-file-status core/get-config-file-status)
 (def get-env-var-status core/get-env-var-status)
 
+
 ;; Re-export validation functions
 (def check-pass-command-availability validation/check-pass-command-availability)
 (def execute-pass-command validation/execute-pass-command)
@@ -36,6 +40,7 @@
 (def validate-jira-config validation/validate-jira-config)
 (def print-config-error validation/print-config-error)
 (def apply-debug-flags validation/apply-debug-flags)
+
 
 ;; Re-export formatting functions
 (def ensure-single-directory formatting/ensure-single-directory)
@@ -54,6 +59,7 @@
 (def format-warning formatting/format-warning)
 (def format-info formatting/format-info)
 (def debug-log formatting/debug-log)
+
 
 ;; Main configuration loading function
 (defn load-config
