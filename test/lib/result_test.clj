@@ -1,8 +1,9 @@
 (ns lib.result-test
   "Tests for lib.result error handling utilities"
-  (:require [clojure.string :as str]
-            [clojure.test :refer [deftest is testing]]
-            [lib.result :as result]))
+  (:require
+    [clojure.string :as str]
+    [clojure.test :refer [deftest is testing]]
+    [lib.result :as result]))
 
 
 (deftest test-success
@@ -110,7 +111,7 @@
     (let [parse-id (fn [id]
                      (result/success {:project "PROJ",
                                       :number (Integer/parseInt id)}))
-          validate-project (fn [ticket]
+          validate-project (fn [_ticket]
                              (result/failure :validation "Invalid project"))
           add-prefix (fn [ticket]
                        (result/success (str "Valid: " (:project ticket)
@@ -121,7 +122,7 @@
   (testing "Chaining with exception should be wrapped with safely"
     ;; If functions can throw exceptions, they should be wrapped with
     ;; safely
-    (let [parse-bad-number (fn [id]
+    (let [parse-bad-number (fn [_id]
                              (result/safely #(result/success
                                                {:project "PROJ",
                                                 :number (Integer/parseInt
@@ -214,18 +215,18 @@
 (deftest test-result-composition
   (testing "Complex composition with multiple utilities"
     (let [process-ticket-id
-            (fn [input]
-              (result/chain
-                input
-                #(result/validate-required "ticket-id" %)
-                #(result/validate (fn [s] (re-matches #"[A-Z]+-\d+" s))
-                                  "Invalid format"
-                                  %)
-                #(result/safely (fn []
-                                  (let [[project number] (str/split % #"-")]
-                                    {:project project,
-                                     :number (Integer/parseInt number)}))
-                                :parse)))
+          (fn [input]
+            (result/chain
+              input
+              #(result/validate-required "ticket-id" %)
+              #(result/validate (fn [s] (re-matches #"[A-Z]+-\d+" s))
+                                "Invalid format"
+                                %)
+              #(result/safely (fn []
+                                (let [[project number] (str/split % #"-")]
+                                  {:project project,
+                                   :number (Integer/parseInt number)}))
+                              :parse)))
           ;; Test successful path
           success-res (process-ticket-id "PROJ-123")]
       (is (result/success? success-res))

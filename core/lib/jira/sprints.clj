@@ -1,9 +1,10 @@
 (ns lib.jira.sprints
   "Jira sprint and board management operations"
-  (:require [babashka.http-client :as http]
-            [cheshire.core :as json]
-            [clojure.string :as str]
-            [lib.jira.auth :as jira-auth]))
+  (:require
+    [babashka.http-client :as http]
+    [cheshire.core :as json]
+    [clojure.string :as str]
+    [lib.jira.auth :as jira-auth]))
 
 
 (defn ^:private get-boards-for-project
@@ -28,17 +29,17 @@
           auth-header (jira-auth/make-auth-header (:username jira-config)
                                                   (:api-token jira-config))
           sprint-results
-            (for [board boards]
-              (let [response (http/get (str agile-url
-                                            "/board/"
-                                            (:id board)
-                                            "/sprint?state=active")
-                                       {:headers {"Authorization" auth-header,
-                                                  "Accept" "application/json"},
-                                        :throw false})]
-                (when (= 200 (:status response))
-                  (let [body (json/parse-string (:body response) true)]
-                    (:values body)))))
+          (for [board boards]
+            (let [response (http/get (str agile-url
+                                          "/board/"
+                                          (:id board)
+                                          "/sprint?state=active")
+                                     {:headers {"Authorization" auth-header,
+                                                "Accept" "application/json"},
+                                      :throw false})]
+              (when (= 200 (:status response))
+                (let [body (json/parse-string (:body response) true)]
+                  (:values body)))))
           all-sprints (->> sprint-results
                            (filter some?)
                            (apply concat)
@@ -57,18 +58,18 @@
               auth-header (jira-auth/make-auth-header (:username jira-config)
                                                       (:api-token jira-config))
               sprint-results
-                (for [board-id fallback-board-ids]
-                  (let [response (http/get (str agile-url
-                                                "/board/"
-                                                board-id
-                                                "/sprint?state=active")
-                                           {:headers
-                                              {"Authorization" auth-header,
-                                               "Accept" "application/json"},
-                                            :throw false})]
-                    (when (= 200 (:status response))
-                      (let [body (json/parse-string (:body response) true)]
-                        (:values body)))))
+              (for [board-id fallback-board-ids]
+                (let [response (http/get (str agile-url
+                                              "/board/"
+                                              board-id
+                                              "/sprint?state=active")
+                                         {:headers
+                                          {"Authorization" auth-header,
+                                           "Accept" "application/json"},
+                                          :throw false})]
+                  (when (= 200 (:status response))
+                    (let [body (json/parse-string (:body response) true)]
+                      (:values body)))))
               all-sprints (->> sprint-results
                                (filter some?)
                                (apply concat)
@@ -118,93 +119,93 @@
                   ;; Calculate days remaining (simplified - could be more
                   ;; precise)
                   days-remaining
-                    (if end-date-str
-                      (try
-                        ;; Parse ISO date and calculate days
-                        (let [end-date (java.time.LocalDate/parse
-                                         (subs end-date-str 0 10))
-                              today (java.time.LocalDate/now)
-                              days (.until today
-                                           end-date
-                                           java.time.temporal.ChronoUnit/DAYS)]
-                          (max 0 days))
-                        (catch Exception _ "unknown"))
-                      "unknown")
+                  (if end-date-str
+                    (try
+                      ;; Parse ISO date and calculate days
+                      (let [end-date (java.time.LocalDate/parse
+                                       (subs end-date-str 0 10))
+                            today (java.time.LocalDate/now)
+                            days (.until today
+                                         end-date
+                                         java.time.temporal.ChronoUnit/DAYS)]
+                        (max 0 days))
+                      (catch Exception _ "unknown"))
+                    "unknown")
                   ;; Build JQL with optional status filter. Get assigned
                   ;; tickets in current sprint - use sprint ID instead of
                   ;; name
                   status-filter
-                    (if (and (not show-done-tickets) (seq exclude-statuses))
-                      (str " AND status NOT IN ("
-                           (str/join ", "
-                                     (map #(str "\"" % "\"") exclude-statuses))
-                           ")")
-                      "")
+                  (if (and (not show-done-tickets) (seq exclude-statuses))
+                    (str " AND status NOT IN ("
+                         (str/join ", "
+                                   (map #(str "\"" % "\"") exclude-statuses))
+                         ")")
+                    "")
                   jql (str "assignee = currentUser() "
                            "AND sprint = "
                            sprint-id
                            status-filter
                            " ORDER BY priority DESC")
                   assigned-tickets
-                    (try
+                  (try
+                    (when (:debug jira-config)
+                      (binding [*out* *err*]
+                        (let
+                          [timestamp
+                           (.format
+                             (java.time.LocalDateTime/now)
+                             (java.time.format.DateTimeFormatter/ofPattern
+                               "yyyy-MM-dd HH:mm:ss"))]
+                          (println (str "[" timestamp
+                                        "] [JIRA-DEBUG] Executing JQL: "
+                                        jql)))))
+                    (let [response (jira-auth/jira-request
+                                     jira-config
+                                     :post
+                                     "/search/jql"
+                                     {:body (json/generate-string
+                                              {:jql jql,
+                                               :fields ["key" "summary"
+                                                        "status"],
+                                               :maxResults 10})})
+                          issues (get-in response [:body :issues] [])]
                       (when (:debug jira-config)
                         (binding [*out* *err*]
                           (let
                             [timestamp
-                               (.format
-                                 (java.time.LocalDateTime/now)
-                                 (java.time.format.DateTimeFormatter/ofPattern
-                                   "yyyy-MM-dd HH:mm:ss"))]
-                            (println (str "[" timestamp
-                                          "] [JIRA-DEBUG] Executing JQL: "
-                                            jql)))))
-                      (let [response (jira-auth/jira-request
-                                       jira-config
-                                       :post
-                                       "/search/jql"
-                                       {:body (json/generate-string
-                                                {:jql jql,
-                                                 :fields ["key" "summary"
-                                                          "status"],
-                                                 :maxResults 10})})
-                            issues (get-in response [:body :issues] [])]
-                        (when (:debug jira-config)
-                          (binding [*out* *err*]
-                            (let
-                              [timestamp
-                                 (.format
-                                   (java.time.LocalDateTime/now)
-                                   (java.time.format.DateTimeFormatter/ofPattern
-                                     "yyyy-MM-dd HH:mm:ss"))]
-                              (println (str
-                                         "[" timestamp
-                                         "] [JIRA-DEBUG] Raw issues from API: "
-                                           (count issues)))
-                              (when (seq issues)
-                                (println
-                                  (str "[" timestamp
-                                       "] [JIRA-DEBUG] First issue structure: "
-                                         (keys (first issues))))
-                                (println
-                                  (str "[" timestamp
-                                       "] [JIRA-DEBUG] First issue fields: "
-                                         (keys (:fields (first issues)))))))))
-                        (->> issues
-                             (map (fn [issue]
-                                    (str (:key issue)
-                                         ": "
-                                         (get-in issue [:fields :summary])
-                                         " ["
-                                         (or (get-in issue
-                                                     [:fields :status :name])
-                                             (get-in issue [:fields :status]))
-                                         "]")))))
-                      (catch Exception e
-                        (println (str
-                                   "Warning: Failed to fetch sprint tickets: "
-                                   (.getMessage e)))
-                        (println (str "JQL Query was: " jql))
-                        []))]
+                             (.format
+                               (java.time.LocalDateTime/now)
+                               (java.time.format.DateTimeFormatter/ofPattern
+                                 "yyyy-MM-dd HH:mm:ss"))]
+                            (println (str
+                                       "[" timestamp
+                                       "] [JIRA-DEBUG] Raw issues from API: "
+                                       (count issues)))
+                            (when (seq issues)
+                              (println
+                                (str "[" timestamp
+                                     "] [JIRA-DEBUG] First issue structure: "
+                                     (keys (first issues))))
+                              (println
+                                (str "[" timestamp
+                                     "] [JIRA-DEBUG] First issue fields: "
+                                     (keys (:fields (first issues)))))))))
+                      (->> issues
+                           (map (fn [issue]
+                                  (str (:key issue)
+                                       ": "
+                                       (get-in issue [:fields :summary])
+                                       " ["
+                                       (or (get-in issue
+                                                   [:fields :status :name])
+                                           (get-in issue [:fields :status]))
+                                       "]")))))
+                    (catch Exception e
+                      (println (str
+                                 "Warning: Failed to fetch sprint tickets: "
+                                 (.getMessage e)))
+                      (println (str "JQL Query was: " jql))
+                      []))]
               {:name sprint-name,
                :id sprint-id,
                :days-remaining days-remaining,

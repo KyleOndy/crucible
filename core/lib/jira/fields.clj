@@ -1,8 +1,9 @@
 (ns lib.jira.fields
   "Jira custom field handling and issue creation"
-  (:require [cheshire.core :as json]
-            [clojure.string :as str]
-            [lib.jira.auth :as jira-auth]))
+  (:require
+    [cheshire.core :as json]
+    [clojure.string :as str]
+    [lib.jira.auth :as jira-auth]))
 
 
 (defn format-custom-field-value
@@ -28,21 +29,21 @@
     (and (map? value) (:id value) (not (:child value))) {:id (:id value)}
     ;; Cascading select with parent and child
     (and (map? value) (:id value) (:child value))
-      {:id (:id value),
-       :child
-         (if (map? (:child value)) {:id (:id (:child value))} (:child value))}
+    {:id (:id value),
+     :child
+     (if (map? (:child value)) {:id (:id (:child value))} (:child value))}
     ;; User picker with accountId
     (and (map? value) (:accountId value)) {:accountId (:accountId value)}
     ;; User picker with name (legacy)
     (and (map? value) (:name value) (not (:id value))) {:name (:name value)}
     ;; Version or component with just name
     (and (map? value) (:name value) (not (:accountId value)))
-      (if (:id value)
-        {:id (:id value)} ; Prefer ID if available
-        {:name (:name value)})
+    (if (:id value)
+      {:id (:id value)} ; Prefer ID if available
+      {:name (:name value)})
     ;; Multi-select array of objects
     (and (vector? value) (every? map? value)) (mapv format-custom-field-value
-                                                value)
+                                                    value)
     ;; Default: return as-is
     :else value))
 
@@ -64,21 +65,21 @@
      (reduce-kv
        (fn [acc k v]
          (let [field-key
-                 (cond
-                   ;; Already has customfield_ prefix
-                   (and (string? k) (str/starts-with? k "customfield_")) k
-                   ;; Keyword with customfield_ prefix
-                   (and (keyword? k) (str/starts-with? (name k) "customfield_"))
-                     (name k)
-                   ;; Numeric ID without prefix
-                   (and (string? k) (re-matches #"\d+" k)) (str "customfield_"
-                                                                k)
-                   ;; Check field mappings for named fields
-                   (contains? field-mappings k) (get field-mappings k)
-                   (contains? field-mappings (keyword k)) (get field-mappings
-                                                               (keyword k))
-                   ;; Default: convert to string
-                   :else (str k))
+               (cond
+                 ;; Already has customfield_ prefix
+                 (and (string? k) (str/starts-with? k "customfield_")) k
+                 ;; Keyword with customfield_ prefix
+                 (and (keyword? k) (str/starts-with? (name k) "customfield_"))
+                 (name k)
+                 ;; Numeric ID without prefix
+                 (and (string? k) (re-matches #"\d+" k)) (str "customfield_"
+                                                              k)
+                 ;; Check field mappings for named fields
+                 (contains? field-mappings k) (get field-mappings k)
+                 (contains? field-mappings (keyword k)) (get field-mappings
+                                                             (keyword k))
+                 ;; Default: convert to string
+                 :else (str k))
                formatted-value (format-custom-field-value v)]
            (assoc acc field-key formatted-value)))
        {}
@@ -99,11 +100,11 @@
                  issue-type (assoc :issuetypeIds issue-type)
                  include-fields (assoc :expand "projects.issuetypes.fields"))
         query-string
-          (when (seq params)
-            (str "?"
-                 (str/join "&" (map (fn [[k v]] (str (name k) "=" v)) params))))
+        (when (seq params)
+          (str "?"
+               (str/join "&" (map (fn [[k v]] (str (name k) "=" v)) params))))
         response
-          (jira-auth/jira-request jira-config :get (str "/field" query-string))]
+        (jira-auth/jira-request jira-config :get (str "/field" query-string))]
     (when (= 200 (:status response)) (:body response))))
 
 
@@ -115,8 +116,8 @@
                 :issuetypeNames issue-type-name,
                 :expand "projects.issuetypes.fields"}
         query-string
-          (str "?"
-               (str/join "&" (map (fn [[k v]] (str (name k) "=" v)) params)))
+        (str "?"
+             (str/join "&" (map (fn [[k v]] (str (name k) "=" v)) params)))
         response (jira-auth/jira-request jira-config
                                          :get
                                          (str "/issue/createmeta"
@@ -129,7 +130,7 @@
          :issue-type issue-type,
          :fields (:fields issue-type),
          :custom-fields (filter #(str/starts-with? (key %) "customfield_")
-                          (:fields issue-type))}))))
+                                (:fields issue-type))}))))
 
 
 (defn create-issue
@@ -169,17 +170,17 @@
                                       :key (get-in response [:body :key]),
                                       :id (get-in response [:body :id])}
           (= 400 (:status response))
-            {:success false,
-             :error (str "Invalid issue data: "
-                         (or (get-in response [:body :errors])
-                             (get-in response [:body :errorMessages])
-                             "Unknown validation error")),
-             :details (:body response),
-             :status (:status response)}
+          {:success false,
+           :error (str "Invalid issue data: "
+                       (or (get-in response [:body :errors])
+                           (get-in response [:body :errorMessages])
+                           "Unknown validation error")),
+           :details (:body response),
+           :status (:status response)}
           (= 401 (:status response))
-            {:success false,
-             :error "Authentication failed. Check your Jira credentials.",
-             :status (:status response)}
+          {:success false,
+           :error "Authentication failed. Check your Jira credentials.",
+           :status (:status response)}
           :else {:success false,
                  :error (str "Failed to create issue: "
                              (or (get-in response [:body :errorMessages])

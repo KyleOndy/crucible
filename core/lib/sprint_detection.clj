@@ -1,7 +1,9 @@
 (ns lib.sprint-detection
   "Sprint detection and assignment logic for Jira tickets"
-  (:require [lib.config :as config]
-            [lib.jira :as jira]))
+  (:require
+    [lib.config :as config]
+    [lib.jira :as jira]))
+
 
 (defn validate-sprint-config
   "Validate sprint detection configuration"
@@ -11,6 +13,7 @@
            (:default-project jira-config))
     {:success true, :result {:valid true, :config jira-config}}
     {:success true, :result {:valid false, :config jira-config}}))
+
 
 (defn setup-sprint-debug-context
   "Setup debug context for sprint detection"
@@ -25,12 +28,13 @@
               :sprint-pattern sprint-pattern,
               :debug? debug?}}))
 
+
 (defn fetch-sprint-data
   "Fetch sprint data from Jira API"
   [jira-config debug-context]
   (try
     (let [{:keys [project-key fallback-boards sprint-pattern debug?]}
-            debug-context]
+          debug-context]
       (config/debug-log :jira jira-config "--- SPRINT DETECTION DEBUG ---")
       (config/debug-log :jira jira-config (str "  Project: " project-key))
       (config/debug-log :jira
@@ -44,7 +48,7 @@
                                             :debug debug?,
                                             :fallback-board-ids fallback-boards,
                                             :sprint-name-pattern
-                                              sprint-pattern})]
+                                            sprint-pattern})]
         (config/debug-log :jira
                           jira-config
                           "--- FIND-SPRINTS RETURN VALUE DEBUG ---")
@@ -62,6 +66,7 @@
       {:error :fetch-failed,
        :message "Failed to fetch sprint data",
        :context {:exception (.getMessage e)}})))
+
 
 (defn process-sprint-results
   "Process sprint data and determine final sprint selection"
@@ -101,6 +106,7 @@
                    :result {:sprint nil, :method method, :reason :no-sprints}}))
     {:success true, :result {:sprint nil, :method :none, :reason :no-data}}))
 
+
 (defn show-troubleshooting-info
   "Show troubleshooting information when sprint detection fails"
   [process-result jira-config]
@@ -109,48 +115,49 @@
                  (= :no-data (get-in process-result [:result :reason]))))
     (cond
       (= :no-data (get-in process-result [:result :reason]))
-        (do
-          (config/debug-log :jira jira-config "--- TROUBLESHOOTING ---")
-          (config/debug-log :jira
-                            jira-config
-                            "  Sprint detection completely failed. Try:")
-          (config/debug-log :jira
-                            jira-config
-                            "  1. c jira-check - verify basic connectivity")
-          (config/debug-log
-            :jira
-            jira-config
-            "  2. Set :debug true in :jira config for detailed logging")
-          (config/debug-log
-            :jira
-            jira-config
-            "  3. Manually find board IDs and set :fallback-board-ids [123 456]")
-          (config/debug-log
-            :jira
-            jira-config
-            "  4. Set :auto-add-to-sprint false to disable sprint detection"))
+      (do
+        (config/debug-log :jira jira-config "--- TROUBLESHOOTING ---")
+        (config/debug-log :jira
+                          jira-config
+                          "  Sprint detection completely failed. Try:")
+        (config/debug-log :jira
+                          jira-config
+                          "  1. c jira-check - verify basic connectivity")
+        (config/debug-log
+          :jira
+          jira-config
+          "  2. Set :debug true in :jira config for detailed logging")
+        (config/debug-log
+          :jira
+          jira-config
+          "  3. Manually find board IDs and set :fallback-board-ids [123 456]")
+        (config/debug-log
+          :jira
+          jira-config
+          "  4. Set :auto-add-to-sprint false to disable sprint detection"))
       (= :no-sprints (get-in process-result [:result :reason]))
-        (do
-          (config/debug-log :jira jira-config "  Debug suggestions:")
-          (config/debug-log :jira
-                            jira-config
-                            "     - Check if project key is correct")
-          (config/debug-log :jira
-                            jira-config
-                            "     - Verify user has access to project boards")
-          (config/debug-log
-            :jira
-            jira-config
-            "     - Check if sprints are in 'active' state (not future/closed)")
-          (config/debug-log
-            :jira
-            jira-config
-            "     - Consider setting :fallback-board-ids in config")
-          (config/debug-log
-            :jira
-            jira-config
-            "     - Try: c jira-check to test basic connectivity")))
+      (do
+        (config/debug-log :jira jira-config "  Debug suggestions:")
+        (config/debug-log :jira
+                          jira-config
+                          "     - Check if project key is correct")
+        (config/debug-log :jira
+                          jira-config
+                          "     - Verify user has access to project boards")
+        (config/debug-log
+          :jira
+          jira-config
+          "     - Check if sprints are in 'active' state (not future/closed)")
+        (config/debug-log
+          :jira
+          jira-config
+          "     - Consider setting :fallback-board-ids in config")
+        (config/debug-log
+          :jira
+          jira-config
+          "     - Try: c jira-check to test basic connectivity")))
     {:success true, :result {:troubleshooting-shown true}}))
+
 
 (defn run-sprint-detection
   "Run sprint detection for both dry-run and normal modes"
@@ -192,6 +199,7 @@
       ;; Configuration invalid - return nil (original behavior)
       nil)))
 
+
 (defn log-sprint-debug-info
   "Log final sprint assignment debug information"
   [sprint-info jira-config]
@@ -201,6 +209,7 @@
       (println (str "  Final sprint-info: " sprint-info))
       (println (str "  sprint-info nil?: " (nil? sprint-info))))
     {:success true, :result {:debug-logged debug?}}))
+
 
 (defn show-dry-run-sprint-info
   "Show sprint information in dry-run mode"
@@ -214,11 +223,12 @@
                       {:success true,
                        :result {:action :would-add-to-sprint, :sprint sprint}})
         (:auto-add-to-sprint jira-config)
-          (do (println
-                "Sprint: No active sprint found (would not be added to sprint)")
-              {:success true,
-               :result {:action :would-not-add, :reason :no-sprint}})
+        (do (println
+              "Sprint: No active sprint found (would not be added to sprint)")
+            {:success true,
+             :result {:action :would-not-add, :reason :no-sprint}})
         :else {:success true, :result {:action :sprint-disabled}}))
+
 
 (defn add-ticket-to-sprint
   "Add created ticket to detected sprint if available"

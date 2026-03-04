@@ -1,6 +1,7 @@
 (ns lib.adf-test
-  (:require [clojure.test :refer [deftest is testing]]
-            [lib.adf :as adf]))
+  (:require
+    [clojure.test :refer [deftest is testing]]
+    [lib.adf :as adf]))
 
 
 (deftest create-document-test
@@ -114,111 +115,112 @@
           (is (= (:type text-node) "text"))
           (is (= (:text text-node) "Hello world"))))))
   (testing "bold formatting"
-    (let [result (adf/markdown->adf "This is **bold** text")]
-      (let [paragraph (first (:content result))
-            content (:content paragraph)]
-        (is (= (count content) 3))
-        (is (= (:text (nth content 0)) "This is "))
-        (is (= (:text (nth content 1)) "bold"))
-        (is (= (:marks (nth content 1)) [{:type "strong"}]))
-        (is (= (:text (nth content 2)) " text")))))
+    (let [result (adf/markdown->adf "This is **bold** text")
+          paragraph (first (:content result))
+          content (:content paragraph)]
+      (is (= (count content) 3))
+      (is (= (:text (nth content 0)) "This is "))
+      (is (= (:text (nth content 1)) "bold"))
+      (is (= (:marks (nth content 1)) [{:type "strong"}]))
+      (is (= (:text (nth content 2)) " text"))))
   (testing "italic formatting"
-    (let [result (adf/markdown->adf "This is *italic* text")]
-      (let [paragraph (first (:content result))
-            content (:content paragraph)]
-        (is (= (count content) 3))
-        (is (= (:text (nth content 1)) "italic"))
-        (is (= (:marks (nth content 1)) [{:type "em"}])))))
+    (let [result (adf/markdown->adf "This is *italic* text")
+          paragraph (first (:content result))
+          content (:content paragraph)]
+      (is (= (count content) 3))
+      (is (= (:text (nth content 1)) "italic"))
+      (is (= (:marks (nth content 1)) [{:type "em"}]))))
   (testing "strikethrough formatting"
-    (let [result (adf/markdown->adf "This is ~~strikethrough~~ text")]
-      (let [paragraph (first (:content result))
-            content (:content paragraph)]
-        (is (= (count content) 3))
-        (is (= (:text (nth content 1)) "strikethrough"))
-        (is (= (:marks (nth content 1)) [{:type "strike"}])))))
+    (let [result (adf/markdown->adf "This is ~~strikethrough~~ text")
+          paragraph (first (:content result))
+          content (:content paragraph)]
+      (is (= (count content) 3))
+      (is (= (:text (nth content 1)) "strikethrough"))
+      (is (= (:marks (nth content 1)) [{:type "strike"}]))))
   (testing "code formatting"
-    (let [result (adf/markdown->adf "Run `kubectl get pods` command")]
-      (let [paragraph (first (:content result))
-            content (:content paragraph)]
-        (is (= (count content) 3))
-        (is (= (:text (nth content 1)) "kubectl get pods"))
-        (is (= (:marks (nth content 1)) [{:type "code"}])))))
+    (let [result (adf/markdown->adf "Run `kubectl get pods` command")
+          paragraph (first (:content result))
+          content (:content paragraph)]
+      (is (= (count content) 3))
+      (is (= (:text (nth content 1)) "kubectl get pods"))
+      (is (= (:marks (nth content 1)) [{:type "code"}]))))
   (testing "custom link"
     (let [result (adf/markdown->adf
-                   "Visit [GitHub](https://github.com) for code")]
-      (let [paragraph (first (:content result))
-            content (:content paragraph)]
-        (is (= (count content) 3))
-        (is (= (:text (nth content 1)) "GitHub"))
-        (is (= (:marks (nth content 1))
-               [{:type "link", :attrs {:href "https://github.com"}}])))))
+                   "Visit [GitHub](https://github.com) for code")
+          paragraph (first (:content result))
+          content (:content paragraph)]
+      (is (= (count content) 3))
+      (is (= (:text (nth content 1)) "GitHub"))
+      (is (= (:marks (nth content 1))
+             [{:type "link", :attrs {:href "https://github.com"}}]))))
   (testing "plain URL"
-    (let [result (adf/markdown->adf "Visit https://github.com for code")]
-      (let [paragraph (first (:content result))
-            content (:content paragraph)]
-        (is (= (count content) 3))
-        (is (= (:text (nth content 1)) "https://github.com"))
-        (is (= (:marks (nth content 1))
-               [{:type "link", :attrs {:href "https://github.com"}}])))))
+    (let [result (adf/markdown->adf "Visit https://github.com for code")
+          paragraph (first (:content result))
+          content (:content paragraph)]
+      (is (= (count content) 3))
+      (is (= (:text (nth content 1)) "https://github.com"))
+      (is (= (:marks (nth content 1))
+             [{:type "link", :attrs {:href "https://github.com"}}]))))
   (testing "headers"
-    (let [result (adf/markdown->adf "# Main Title\n## Subtitle")]
-      (let [content (:content result)]
-        (is (= (count content) 2))
-        ;; Level 1 header
-        (is (= (:type (nth content 0)) "heading"))
-        (is (= (get-in (nth content 0) [:attrs :level]) 1))
-        (is (= (:text (first (:content (nth content 0)))) "Main Title"))
-        ;; Level 2 header
-        (is (= (:type (nth content 1)) "heading"))
-        (is (= (get-in (nth content 1) [:attrs :level]) 2))
-        (is (= (:text (first (:content (nth content 1)))) "Subtitle")))))
+    (let [result (adf/markdown->adf "# Main Title\n## Subtitle")
+          content (:content result)]
+      (is (= (count content) 2))
+      ;; Level 1 header
+      (is (= (:type (nth content 0)) "heading"))
+      (is (= (get-in (nth content 0) [:attrs :level]) 1))
+      (is (= (:text (first (:content (nth content 0)))) "Main Title"))
+      ;; Level 2 header
+      (is (= (:type (nth content 1)) "heading"))
+      (is (= (get-in (nth content 1) [:attrs :level]) 2))
+      (is (= (:text (first (:content (nth content 1)))) "Subtitle"))))
   (testing "bullet lists"
-    (let [result (adf/markdown->adf "- First item\n- Second item")]
-      (let [bullet-list (first (:content result))]
-        (is (= (:type bullet-list) "bulletList"))
-        (is (= (count (:content bullet-list)) 2))
-        (let [first-item (first (:content bullet-list))]
-          (is (= (:type first-item) "listItem"))))))
+    (let [result (adf/markdown->adf "- First item\n- Second item")
+          bullet-list (first (:content result))]
+      (is (= (:type bullet-list) "bulletList"))
+      (is (= (count (:content bullet-list)) 2))
+      (let [first-item (first (:content bullet-list))]
+        (is (= (:type first-item) "listItem")))))
   (testing "ordered lists"
-    (let [result (adf/markdown->adf "1. First item\n2. Second item")]
-      (let [ordered-list (first (:content result))]
-        (is (= (:type ordered-list) "orderedList"))
-        (is (= (count (:content ordered-list)) 2))
-        (let [first-item (first (:content ordered-list))]
-          (is (= (:type first-item) "listItem"))))))
+    (let [result (adf/markdown->adf "1. First item\n2. Second item")
+          ordered-list (first (:content result))]
+      (is (= (:type ordered-list) "orderedList"))
+      (is (= (count (:content ordered-list)) 2))
+      (let [first-item (first (:content ordered-list))]
+        (is (= (:type first-item) "listItem")))))
   (testing "blockquotes"
-    (let [result (adf/markdown->adf "> This is a quote")]
-      (let [blockquote (first (:content result))]
-        (is (= (:type blockquote) "blockquote"))
-        (is (= (count (:content blockquote)) 1)))))
+    (let [result (adf/markdown->adf "> This is a quote")
+          blockquote (first (:content result))]
+      (is (= (:type blockquote) "blockquote"))
+      (is (= (count (:content blockquote)) 1))))
   (testing "horizontal rules"
-    (let [result (adf/markdown->adf "---")]
-      (let [rule (first (:content result))] (is (= (:type rule) "rule")))))
+    (let [result (adf/markdown->adf "---")
+          rule (first (:content result))]
+      (is (= (:type rule) "rule"))))
   (testing "code blocks"
-    (let [result (adf/markdown->adf "```clojure\n(+ 1 2)\n```")]
-      (let [code-block (first (:content result))]
-        (is (= (:type code-block) "codeBlock"))
-        (is (= (get-in code-block [:attrs :language]) "clojure"))
-        (is (= (:text (first (:content code-block))) "(+ 1 2)")))))
+    (let [result (adf/markdown->adf "```clojure\n(+ 1 2)\n```")
+          code-block (first (:content result))]
+      (is (= (:type code-block) "codeBlock"))
+      (is (= (get-in code-block [:attrs :language]) "clojure"))
+      (is (= (:text (first (:content code-block))) "(+ 1 2)"))))
   (testing "multi-paragraph text"
-    (let [result (adf/markdown->adf "First paragraph.\n\nSecond paragraph.")]
-      (let [content (:content result)]
-        (is (= (count content) 2))
-        (is (every? #(= (:type %) "paragraph") content))
-        (is (= (:text (first (:content (nth content 0)))) "First paragraph."))
-        (is (= (:text (first (:content (nth content 1))))
-               "Second paragraph.")))))
+    (let [result (adf/markdown->adf "First paragraph.\n\nSecond paragraph.")
+          content (:content result)]
+      (is (= (count content) 2))
+      (is (every? #(= (:type %) "paragraph") content))
+      (is (= (:text (first (:content (nth content 0)))) "First paragraph."))
+      (is (= (:text (first (:content (nth content 1))))
+             "Second paragraph."))))
   (testing "mixed formatting"
     (let [result (adf/markdown->adf
-                   "**Bold** and *italic* and ~~strike~~ and `code`")]
-      (let [paragraph (first (:content result))
-            content (:content paragraph)]
-        (is (= (count content) 7)) ; bold, text, italic, text, strike,
-                                   ; text, code
-        (is (= (:marks (nth content 0)) [{:type "strong"}]))
-        (is (= (:marks (nth content 2)) [{:type "em"}]))
-        (is (= (:marks (nth content 4)) [{:type "strike"}]))
-        (is (= (:marks (nth content 6)) [{:type "code"}])))))
+                   "**Bold** and *italic* and ~~strike~~ and `code`")
+          paragraph (first (:content result))
+          content (:content paragraph)]
+      (is (= (count content) 7)) ; bold, text, italic, text, strike,
+      ;; text, code
+      (is (= (:marks (nth content 0)) [{:type "strong"}]))
+      (is (= (:marks (nth content 2)) [{:type "em"}]))
+      (is (= (:marks (nth content 4)) [{:type "strike"}]))
+      (is (= (:marks (nth content 6)) [{:type "code"}]))))
   (testing "error handling - malformed input"
     (let [result (adf/markdown->adf "**unclosed bold")]
       ;; Should still create a valid ADF document
@@ -397,10 +399,9 @@
 
 (deftest extract-formatting-patterns-test
   (testing "extracts all pattern types"
-    (let
-      [text
-         "**bold** *italic* `code` ~~strike~~ [link](url) https://example.com"
-       result (adf/extract-formatting-patterns text)]
+    (let [text
+          "**bold** *italic* `code` ~~strike~~ [link](url) https://example.com"
+          result (adf/extract-formatting-patterns text)]
       (is (>= (count result) 6)) ; Should find all 6 patterns
       (is (some #(= (:type %) :bold) result))
       (is (some #(= (:type %) :italic) result))
@@ -427,69 +428,68 @@
   (testing "table support"
     ;; Simple table
     (let [result (adf/markdown->adf
-                   "| Name | Age |\n|------|-----|\n| John | 30  |")]
-      (let [table (first (:content result))]
-        (is (= (:type table) "table"))
-        (is (= (count (:content table)) 2)) ; header + 1 row
-        ;; Check header
-        (let [header-row (first (:content table))
-              first-header (first (:content header-row))]
-          (is (= (:type header-row) "tableRow"))
-          (is (= (:type first-header) "tableHeader")))))
+                   "| Name | Age |\n|------|-----|\n| John | 30  |")
+          table (first (:content result))]
+      (is (= (:type table) "table"))
+      (is (= (count (:content table)) 2)) ; header + 1 row
+      ;; Check header
+      (let [header-row (first (:content table))
+            first-header (first (:content header-row))]
+        (is (= (:type header-row) "tableRow"))
+        (is (= (:type first-header) "tableHeader"))))
     ;; Table with formatting
     (let [result
-            (adf/markdown->adf
-              "| **Name** | *Role* |\n|----------|--------|\n| John | `dev` |")]
-      (let [table (first (:content result))
-            header-row (first (:content table))
-            first-header (first (:content header-row))
-            header-paragraph (first (:content first-header))
-            header-text (first (:content header-paragraph))]
-        (is (= (:text header-text) "Name"))
-        (is (= (:marks header-text) [{:type "strong"}])))))
+          (adf/markdown->adf
+            "| **Name** | *Role* |\n|----------|--------|\n| John | `dev` |")
+          table (first (:content result))
+          header-row (first (:content table))
+          first-header (first (:content header-row))
+          header-paragraph (first (:content first-header))
+          header-text (first (:content header-paragraph))]
+      (is (= (:text header-text) "Name"))
+      (is (= (:marks header-text) [{:type "strong"}]))))
   (testing "basic lists work"
     ;; Simple bullet list
-    (let [result (adf/markdown->adf "- Item 1\n- Item 2")]
-      (let [list (first (:content result))]
-        (is (= (:type list) "bulletList"))
-        (is (= (count (:content list)) 2))))
+    (let [result (adf/markdown->adf "- Item 1\n- Item 2")
+          list (first (:content result))]
+      (is (= (:type list) "bulletList"))
+      (is (= (count (:content list)) 2)))
     ;; Simple ordered list
-    (let [result (adf/markdown->adf "1. Item 1\n2. Item 2")]
-      (let [list (first (:content result))]
-        (is (= (:type list) "orderedList"))
-        (is (= (count (:content list)) 2)))))
+    (let [result (adf/markdown->adf "1. Item 1\n2. Item 2")
+          list (first (:content result))]
+      (is (= (:type list) "orderedList"))
+      (is (= (count (:content list)) 2))))
   (testing "complex mixed content"
     ;; Everything together
-    (let
-      [result
-         (adf/markdown->adf
-           "# Title\n\n**Bold** and *italic* text.\n\n> This is a quote\n\n```clojure\n(+ 1 2)\n```\n\n- List item\n\n| Col1 | Col2 |\n|------|------|\n| A    | B    |\n\n---")]
-      (let [content (:content result)]
-        (is (>= (count content) 6)) ; At least: heading, paragraph,
-                                    ; blockquote, code, list, table, rule
-        (is (= (:type (nth content 0)) "heading"))
-        (is (= (:type (nth content 1)) "paragraph"))
-        (is (= (:type (nth content 2)) "blockquote"))
-        (is (= (:type (nth content 3)) "codeBlock"))
-        (is (= (:type (nth content 4)) "bulletList"))))))
+    (let [result
+          (adf/markdown->adf
+            "# Title\n\n**Bold** and *italic* text.\n\n> This is a quote\n\n```clojure\n(+ 1 2)\n```\n\n- List item\n\n| Col1 | Col2 |\n|------|------|\n| A    | B    |\n\n---")
+          content (:content result)]
+      (is (>= (count content) 6)) ; At least: heading, paragraph,
+      ;; blockquote, code, list, table, rule
+      (is (= (:type (nth content 0)) "heading"))
+      (is (= (:type (nth content 1)) "paragraph"))
+      (is (= (:type (nth content 2)) "blockquote"))
+      (is (= (:type (nth content 3)) "codeBlock"))
+      (is (= (:type (nth content 4)) "bulletList")))))
 
 
 (deftest edge-cases-test
   (testing "empty table cells"
     (let [result (adf/markdown->adf
-                   "| A |   | C |\n|---|---|---|\n|   | B |   |")]
-      (let [table (first (:content result))
-            data-row (second (:content table))
-            empty-cell (first (:content data-row))
-            cell-paragraph (first (:content empty-cell))
-            cell-text (first (:content cell-paragraph))]
-        (is (= (:text cell-text) "")))))
+                   "| A |   | C |\n|---|---|---|\n|   | B |   |")
+          table (first (:content result))
+          data-row (second (:content table))
+          empty-cell (first (:content data-row))
+          cell-paragraph (first (:content empty-cell))
+          cell-text (first (:content cell-paragraph))]
+      (is (= (:text cell-text) ""))))
   (testing "malformed markdown graceful handling"
     ;; Unclosed table
     (let [result (adf/markdown->adf "| Name | Age\n| John | 30")]
       (is (= (:version result) 1))
       (is (seq (:content result))))
     ;; Basic list parsing works
-    (let [result (adf/markdown->adf "- Item 1\n- Item 2")]
-      (let [list (first (:content result))]
-        (is (= (:type list) "bulletList"))))))
+    (let [result (adf/markdown->adf "- Item 1\n- Item 2")
+          list (first (:content result))]
+      (is (= (:type list) "bulletList")))))

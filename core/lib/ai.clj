@@ -1,9 +1,11 @@
 (ns lib.ai
   "Simple AI client for content enhancement via SMG gateway"
-  (:require [babashka.http-client :as http]
-            [cheshire.core :as json]
-            [clojure.java.io :as io]
-            [clojure.string :as str]))
+  (:require
+    [babashka.http-client :as http]
+    [cheshire.core :as json]
+    [clojure.java.io :as io]
+    [clojure.string :as str]))
+
 
 (def default-response-paths
   "Default paths to try when extracting content from AI responses"
@@ -15,6 +17,7 @@
    [:message :content] ; Simple message format
    [:text] ; Direct text
    [:content]])
+
 
 (defn load-prompt-file
   "Load a prompt from a file, checking workspace first then app defaults.
@@ -33,10 +36,10 @@
             app-default-path (str "core/prompts/" filename)
             ;; Try workspace first, then app default
             file-path
-              (cond (and workspace-path (.exists (io/file workspace-path)))
-                      workspace-path
-                    (.exists (io/file app-default-path)) app-default-path
-                    :else nil)]
+            (cond (and workspace-path (.exists (io/file workspace-path)))
+                  workspace-path
+                  (.exists (io/file app-default-path)) app-default-path
+                  :else nil)]
         (when file-path
           (try (when (:debug config)
                  (println (str "Loading prompt from: " file-path)))
@@ -48,16 +51,17 @@
                    (println (str "Error: " (.getMessage e))))
                  nil)))))))
 
+
 (defn get-prompt
   "Get prompt for the given iteration from prompt files.
    Checks workspace prompts dir first, then falls back to core/prompts/."
   [iteration-number config]
   (let [prompt-type
-          (if (= iteration-number 1) :ticket-creation :ticket-refinement)
+        (if (= iteration-number 1) :ticket-creation :ticket-refinement)
         ;; Load from file (checks workspace then core/prompts/)
         file-prompt (load-prompt-file prompt-type config)]
     (when (:debug config)
-      (println (str "\n=== DEBUG: Prompt Selection ==="))
+      (println "\n=== DEBUG: Prompt Selection ===")
       (println (str "Iteration: " iteration-number))
       (println (str "Prompt type: " (name prompt-type)))
       (if file-prompt
@@ -72,16 +76,16 @@
                        :prompt-type prompt-type,
                        :workspace-dir (get-in config [:workspace :prompts-dir]),
                        :searched-locations
-                         [(str (get-in config [:workspace :prompts-dir])
-                               "/"
-                               (case prompt-type
-                                 :ticket-creation "ticket-creation.txt"
-                                 :ticket-refinement "ticket-refinement.txt"))
-                          (str "core/prompts/"
-                               (case prompt-type
-                                 :ticket-creation "ticket-creation.txt"
-                                 :ticket-refinement
-                                   "ticket-refinement.txt"))]})))
+                       [(str (get-in config [:workspace :prompts-dir])
+                             "/"
+                             (case prompt-type
+                               :ticket-creation "ticket-creation.txt"
+                               :ticket-refinement "ticket-refinement.txt"))
+                        (str "core/prompts/"
+                             (case prompt-type
+                               :ticket-creation "ticket-creation.txt"
+                               :ticket-refinement
+                               "ticket-refinement.txt"))]})))
     file-prompt)) ; Direct content
 
 (defn substitute-template-vars
@@ -97,7 +101,8 @@
     vars
     (reduce (fn [text [var-name var-value]]
               (str/replace text (str "{" (name var-name) "}") (str var-value)))
-      template)))
+            template)))
+
 
 (defn build-messages-from-template
   "Build messages array from configurable template"
@@ -112,6 +117,7 @@
        (mapv (fn [msg-template]
                (-> msg-template
                    (update :content substitute-template-vars vars))))))
+
 
 (defn build-messages
   "Build messages for API request using configurable template"
@@ -133,6 +139,7 @@
         template (:message-template ai-config)]
     (build-messages-from-template template vars)))
 
+
 (defn build-headers
   "Build HTTP headers for AI requests with proper identification"
   [ai-config]
@@ -142,12 +149,13 @@
   (let [base {"Authorization" (str "Bearer " (:api-key ai-config)),
               "Content-Type" "application/json",
               "User-Agent"
-                "Crucible/1.0 (+https://github.com/KyleOndy/crucible)"}]
+              "Crucible/1.0 (+https://github.com/KyleOndy/crucible)"}]
     (if (str/includes? (:gateway-url ai-config) "openrouter.ai")
       (merge base
              {"HTTP-Referer" "crucible-cli",
               "X-Title" "Crucible Development Tool"})
       base)))
+
 
 (defn parse-json-content
   "Parse JSON content from various formats: code blocks, direct JSON strings, or plain text"
@@ -156,20 +164,21 @@
     (cond
       ;; First try: Extract JSON from markdown code blocks
       (re-find #"(?s)```json\s*\n(.*?)\n```" text)
-        (let [match (re-find #"(?s)```json\s*\n(.*?)\n```" text)]
-          (try (json/parse-string (second match) true)
-               (catch Exception _
-                 ;; If JSON parsing fails, return original text
-                 text)))
+      (let [match (re-find #"(?s)```json\s*\n(.*?)\n```" text)]
+        (try (json/parse-string (second match) true)
+             (catch Exception _
+               ;; If JSON parsing fails, return original text
+               text)))
       ;; Second try: Parse text directly as JSON string
       (and (str/starts-with? (str/trim text) "{")
            (str/ends-with? (str/trim text) "}"))
-        (try (json/parse-string (str/trim text) true)
-             (catch Exception _
-               ;; If direct JSON parsing fails, return original text
-               text))
+      (try (json/parse-string (str/trim text) true)
+           (catch Exception _
+             ;; If direct JSON parsing fails, return original text
+             text))
       ;; Fallback: Return original text if neither pattern matches
       :else text)))
+
 
 (defn extract-content
   "Extract content from AI response using multiple possible paths"
@@ -179,14 +188,14 @@
         ;; Try each path and track which one succeeds
         extracted-result (reduce (fn [acc path]
                                    (if (:content acc)
-                                     acc ;; Already found content, skip
+                                     acc ; Already found content, skip
                                      (let [content (get-in parsed path)]
                                        (if content
                                          {:content content,
                                           :successful-path path}
                                          acc))))
-                           {}
-                           paths)
+                                 {}
+                                 paths)
         extracted-content (:content extracted-result)
         successful-path (:successful-path extracted-result)
         ;; Try to parse JSON content from the extracted content
@@ -206,6 +215,7 @@
         (println "Final content keys:" (keys parsed-content)))
       (println "================================\n"))
     parsed-content))
+
 
 (defn call-ai-model
   "Core function to call AI model with a simple prompt string"
@@ -241,7 +251,7 @@
                 (if (= k "Authorization")
                   (println (str "  " k
                                 ": "
-                                  (if (str/blank? v) "[EMPTY]" "[REDACTED]")))
+                                (if (str/blank? v) "[EMPTY]" "[REDACTED]")))
                   (println (str "  " k ": " v))))
               (println "\n--- Request Body (JSON) ---")
               (try (let [pretty-json (json/generate-string request-body
@@ -283,36 +293,36 @@
       ;; Return structured response using cond-> for cleaner flow
       (cond-> {:status (:status response), :body (:body response)}
         (= 200 (:status response))
-          (assoc :success
-            true :response
-            (json/parse-string (:body response) true) :content
-            (extract-content (:body response) ai-config))
+        (assoc :success
+               true :response
+               (json/parse-string (:body response) true) :content
+               (extract-content (:body response) ai-config))
         (= 400 (:status response)) (assoc :success
-                                     false :error
-                                     :bad-request :message
-                                     "Bad request - invalid JSON or parameters"
-                                       :details
-                                     (:body response))
+                                          false :error
+                                          :bad-request :message
+                                          "Bad request - invalid JSON or parameters"
+                                          :details
+                                          (:body response))
         (= 401 (:status response)) (assoc :success
-                                     false :error
-                                     :unauthorized :message
-                                     "Authentication failed - check API key"
-                                       :details
-                                     (:body response))
+                                          false :error
+                                          :unauthorized :message
+                                          "Authentication failed - check API key"
+                                          :details
+                                          (:body response))
         (= 429 (:status response)) (assoc :success
-                                     false :error
-                                     :rate-limited :message
-                                     "Rate limited by AI gateway" :details
-                                     (:body response))
+                                          false :error
+                                          :rate-limited :message
+                                          "Rate limited by AI gateway" :details
+                                          (:body response))
         (and (not= 200 (:status response))
              (not= 400 (:status response))
              (not= 401 (:status response))
              (not= 429 (:status response)))
-          (assoc :success
-            false :error
-            :api-error :message
-            (str "AI gateway returned " (:status response)) :details
-            (:body response))))
+        (assoc :success
+               false :error
+               :api-error :message
+               (str "AI gateway returned " (:status response)) :details
+               (:body response))))
     (catch java.net.SocketTimeoutException _
       {:success false, :error :timeout, :message "AI gateway timeout"})
     (catch Exception e
@@ -320,6 +330,7 @@
       {:success false,
        :error :exception,
        :message (str "AI call failed: " (.getMessage e))})))
+
 
 (defn enhance-content
   "Send content to AI gateway for enhancement using Jira ticket format.
@@ -370,30 +381,30 @@
                  (println (str "Raw AI content: " (pr-str content-text)))
                  (println "Attempting to parse response..."))
              enhanced
-               (cond
-                 ;; Content was successfully parsed as structured data
-                 (map? content-text)
-                   (do (when (:debug ai-config)
-                         (println "Using parsed structured content:")
-                         (println (json/generate-string content-text
-                                                        {:pretty true})))
-                       {:title (or (:title content-text)
-                                   (:enhanced_title content-text)
-                                   title),
-                        :description (or (:description content-text)
-                                         (:enhanced_description content-text)
-                                         description)})
-                 ;; Content is a string - use as enhanced description
-                 (string? content-text)
-                   (do
-                     (when (:debug ai-config)
-                       (println "Using string content as enhanced description"))
-                     {:title title, :description (or content-text description)})
-                 ;; No content received - use original
-                 :else (do (when (:debug ai-config)
-                             (println
-                               "No content received from AI - using original"))
-                           {:title title, :description description}))
+             (cond
+               ;; Content was successfully parsed as structured data
+               (map? content-text)
+               (do (when (:debug ai-config)
+                     (println "Using parsed structured content:")
+                     (println (json/generate-string content-text
+                                                    {:pretty true})))
+                   {:title (or (:title content-text)
+                               (:enhanced_title content-text)
+                               title),
+                    :description (or (:description content-text)
+                                     (:enhanced_description content-text)
+                                     description)})
+               ;; Content is a string - use as enhanced description
+               (string? content-text)
+               (do
+                 (when (:debug ai-config)
+                   (println "Using string content as enhanced description"))
+                 {:title title, :description (or content-text description)})
+               ;; No content received - use original
+               :else (do (when (:debug ai-config)
+                           (println
+                             "No content received from AI - using original"))
+                         {:title title, :description description}))
              _ (when (:debug ai-config)
                  (println "\n--- Final Enhancement Result ---")
                  (println (str "Original title: " (pr-str title)))
@@ -410,8 +421,8 @@
        ;; Handle errors - print error and return original content
        (do (case (:error result)
              :unauthorized
-               (println
-                 "AI authentication failed - check your API key configuration")
+             (println
+               "AI authentication failed - check your API key configuration")
              :timeout (println "AI gateway timeout, using original content")
              :rate-limited (println
                              "AI gateway rate limited, using original content")
@@ -422,6 +433,7 @@
              (println (str "Error message: " (:message result)))
              (println "================================================\n"))
            {:title title, :description description})))))
+
 
 (defn test-gateway
   "Test AI gateway connectivity and authentication"
@@ -439,7 +451,7 @@
           _ (when (:debug ai-config)
               (println "\n=== DEBUG: Gateway Test Request ===")
               (println (str "URL: " (:gateway-url ai-config)))
-              (println (str "Test request JSON:"))
+              (println "Test request JSON:")
               (println json-string)
               (println "====================================\n"))
           response (http/post (:gateway-url ai-config)
@@ -457,21 +469,21 @@
       {:success (= 200 (:status response)),
        :status (:status response),
        :message
-         (cond (= 200 (:status response)) "Gateway is accessible and working"
-               (= 400 (:status response)) (str "Bad request (400): "
-                                               (:body response))
-               (= 401 (:status response))
-                 "Authentication failed (401) - check API key"
-               (= 403 (:status response))
-                 "Access forbidden (403) - check permissions"
-               (= 404 (:status response))
-                 "Endpoint not found (404) - check gateway URL"
-               (= 429 (:status response))
-                 "Rate limited (429) - gateway is accessible but rate limited"
-               :else (str "Gateway error: "
-                          (:status response)
-                          (when (:body response)
-                            (str " - " (:body response)))))})
+       (cond (= 200 (:status response)) "Gateway is accessible and working"
+             (= 400 (:status response)) (str "Bad request (400): "
+                                             (:body response))
+             (= 401 (:status response))
+             "Authentication failed (401) - check API key"
+             (= 403 (:status response))
+             "Access forbidden (403) - check permissions"
+             (= 404 (:status response))
+             "Endpoint not found (404) - check gateway URL"
+             (= 429 (:status response))
+             "Rate limited (429) - gateway is accessible but rate limited"
+             :else (str "Gateway error: "
+                        (:status response)
+                        (when (:body response)
+                          (str " - " (:body response)))))})
     (catch Exception e
       (when (:debug ai-config)
         (println "\n=== DEBUG: Gateway Test Exception ===")
@@ -481,6 +493,7 @@
       {:success false,
        :error (.getMessage e),
        :message (str "Cannot reach gateway: " (.getMessage e))})))
+
 
 (defn show-enhanced-content
   "Show enhanced content with appropriate formatting based on mode"

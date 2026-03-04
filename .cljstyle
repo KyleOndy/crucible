@@ -1,0 +1,6 @@
+{:files {:ignore #{".direnv" ".git"}}
+ :rules
+ {:blank-lines {:enabled true}
+  :indentation {:enabled true}
+  :namespace-imports {:enabled true}
+  :whitespace {:enabled true}}}

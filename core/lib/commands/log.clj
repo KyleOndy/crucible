@@ -1,7 +1,9 @@
 (ns lib.commands.log
   "Log command dispatcher and subcommand routing"
-  (:require [lib.commands.pipe :as pipe]
-            [lib.daily-log :as daily-log]))
+  (:require
+    [lib.commands.pipe :as pipe]
+    [lib.daily-log :as daily-log]))
+
 
 (defn log-help
   "Display help text for log subcommands"
@@ -24,6 +26,7 @@
        "  crucible log open -1          # Open yesterday's log\n"
        "  crucible log start-day        # Enhanced start-of-day log\n"
        "  echo 'note' | crucible log pipe\n"))
+
 
 (defn dispatch-log-command
   "Dispatch log subcommands to appropriate handlers.
@@ -66,6 +69,7 @@
      :message (str "Unknown log subcommand: " subcommand),
      :context {:available-subcommands ["open" "start-day" "pipe" "help"],
                :action :show-help}}))
+
 
 (defn log-command
   "Main entry point for log command group"

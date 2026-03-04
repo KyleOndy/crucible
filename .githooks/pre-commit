@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+echo "Running pre-commit checks..."
+
+echo "→ Lint"
+bb lint
+
+echo "→ Format"
+bb format:check
+
+echo "→ Tests"
+bb test
+
+echo "✅ All pre-commit checks passed"

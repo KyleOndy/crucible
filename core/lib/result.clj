@@ -2,7 +2,9 @@
   "Error handling and result utilities following consistent patterns.
   
   This namespace provides utilities for structured error handling that replace
-  System/exit calls with data returns, enabling better composition and testing.")
+  System/exit calls with data returns, enabling better composition and testing."
+  (:require
+    [clojure.string :as str]))
 
 
 ;; Core Result Types
@@ -167,8 +169,8 @@
     ;; Stops at first failure, returns success with final value if all succeed"
   [initial-value & operations]
   (reduce (fn [acc op] (if (success? acc) (op (:result acc)) acc))
-    (success initial-value)
-    operations))
+          (success initial-value)
+          operations))
 
 
 (defn collect-results
@@ -233,7 +235,7 @@
     (validate-required \"ticket-id\" nil)
     ;; => {:success false :error {:type :validation :message \"ticket-id is required\"}}"
   [field-name value]
-  (validate #(and % (not (and (string? %) (clojure.string/blank? %))))
+  (validate #(and % (not (and (string? %) (str/blank? %))))
             (str field-name " is required")
             value))
 

@@ -1,6 +1,8 @@
 (ns lib.commands.completion
   "Shell completion generator for Crucible CLI"
-  (:require [clojure.string :as str]))
+  (:require
+    [clojure.string :as str]))
+
 
 (def command-spec
   "Command structure specification for completion generation"
@@ -72,6 +74,7 @@
                   {:long "--debug-sprint"
                    :description "Debug sprint detection"}]})
 
+
 (defn- escape-zsh-string
   "Escape special characters for zsh strings"
   [s]
@@ -80,6 +83,7 @@
       (str/replace #"\]" "\\]")
       (str/replace #"'" "''")
       (str/replace #"\"" "\\\"")))
+
 
 (defn- generate-flag-completion
   "Generate zsh flag completion for a command"
@@ -97,6 +101,7 @@
                   value-part (if has-value ":filename:_files" "")]
               (str "'" flag-part "[" desc "]" value-part "'")))]
       (str/join " \\\n            " flag-specs))))
+
 
 (defn- generate-subcommand-function
   "Generate zsh completion function for a command with subcommands"
@@ -138,6 +143,7 @@
          "    esac\n"
          "}\n")))
 
+
 (defn- generate-main-function
   "Generate main zsh completion function"
   [spec]
@@ -172,6 +178,7 @@
          "    esac\n"
          "}\n")))
 
+
 (defn generate-zsh-completion
   "Generate complete zsh completion script from command spec"
   []
@@ -183,6 +190,7 @@
         main-func (generate-main-function command-spec)
         footer "\n# Enable completion for both 'c' and 'crucible' commands\ncompdef _crucible crucible\ncompdef _crucible c\n"]
     (str header subcommand-funcs "\n" main-func footer)))
+
 
 (defn completion-help
   "Display help text for completion subcommands"
@@ -198,6 +206,7 @@
        "Examples:\n"
        "  crucible completion zsh > ~/.zsh/completions/_crucible\n"
        "  source <(crucible completion zsh)\n"))
+
 
 (defn dispatch-completion-command
   "Dispatch completion subcommands to appropriate handlers"
@@ -223,6 +232,7 @@
      :message (str "Unknown completion subcommand: " subcommand)
      :context {:available-subcommands ["zsh" "help"]
                :action :show-help}}))
+
 
 (defn completion-command
   "Main entry point for completion command group"

@@ -1,8 +1,9 @@
 (ns lib.jira.activity
   "Jira activity tracking and time formatting utilities"
-  (:require [cheshire.core :as json]
-            [clojure.string :as str]
-            [lib.jira.auth :as jira-auth]))
+  (:require
+    [cheshire.core :as json]
+    [clojure.string :as str]
+    [lib.jira.auth :as jira-auth]))
 
 
 (defn format-time-ago
@@ -22,11 +23,11 @@
 
 (defn get-my-recent-activity
   "Get meaningful recent activity on issues the current user is involved with"
-  [jira-config since-date activity-options]
+  [jira-config _since-date activity-options]
   (try
     (let [user-info (jira-auth/get-user-info jira-config)
           current-user-account-id (:accountId user-info)
-          current-user-display-name (:displayName user-info)
+          _current-user-display-name (:displayName user-info)
           ;; Extract configuration options with defaults
           activity-days (get activity-options :activity-days 5)
           exclude-own-activity (get activity-options :exclude-own-activity true)
@@ -59,7 +60,7 @@
         (mapcat
           (fn [issue]
             (let [issue-key (:key issue)
-                  summary (get-in issue [:fields :summary])
+                  _summary (get-in issue [:fields :summary])
                   changelog (get-in issue [:changelog :histories] [])]
               ;; Process changelog entries from the last few days
               (->>
@@ -89,34 +90,34 @@
                       ;; Extract meaningful changes from the items
                       (if (seq items)
                         (let [filtered-items
-                                (->> items
-                                     (filter (fn [item]
-                                               (contains? allowed-activity-types
-                                                          (:field item)))))
+                              (->> items
+                                   (filter (fn [item]
+                                             (contains? allowed-activity-types
+                                                        (:field item)))))
                               change-descriptions
-                                (->> filtered-items
-                                     (map
-                                       (fn [item]
-                                         (let [field (:field item)
-                                               from-str (:fromString item)
-                                               to-str (:toString item)]
-                                           (case field
-                                             "status" (str "Status: " from-str
+                              (->> filtered-items
+                                   (map
+                                     (fn [item]
+                                       (let [field (:field item)
+                                             from-str (:fromString item)
+                                             to-str (:toString item)]
+                                         (case field
+                                           "status" (str "Status: " from-str
+                                                         " → " to-str)
+                                           "assignee" (if to-str
+                                                        (str "Assigned to "
+                                                             to-str)
+                                                        "Unassigned")
+                                           "summary" "Updated summary"
+                                           "priority" (str "Priority: "
+                                                           from-str
                                                            " → " to-str)
-                                             "assignee" (if to-str
-                                                          (str "Assigned to "
+                                           "resolution" (if to-str
+                                                          (str "Resolved as "
                                                                to-str)
-                                                          "Unassigned")
-                                             "summary" "Updated summary"
-                                             "priority" (str "Priority: "
-                                                               from-str
-                                                             " → " to-str)
-                                             "resolution" (if to-str
-                                                            (str "Resolved as "
-                                                                 to-str)
-                                                            "Reopened")
-                                             (str "Updated " field)))))
-                                     (str/join ", "))]
+                                                          "Reopened")
+                                           (str "Updated " field)))))
+                                   (str/join ", "))]
                           (when (seq filtered-items)
                             (str issue-key
                                  ": "

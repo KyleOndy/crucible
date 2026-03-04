@@ -1,8 +1,9 @@
 (ns lib.ai-test
   "Tests for lib.ai response parsing with real provider data"
-  (:require [clojure.test :refer [deftest is testing]]
-            [lib.ai :as ai]
-            [cheshire.core :as json]))
+  (:require
+    [clojure.test :refer [deftest is testing]]
+    [lib.ai :as ai]))
+
 
 ;; ============================================================================
 ;; FIXTURE DATA - JSON responses loaded from external files (no escaping!)
@@ -12,11 +13,14 @@
 (def smg-provider-response-example
   (slurp "test/fixtures/smg-provider-response-example.json"))
 
+
 (def openai-response-example
   (slurp "test/fixtures/openai-response-example.json"))
 
+
 (def openrouter-linux-actual-response
   (slurp "test/fixtures/openrouter-linux-response.json"))
+
 
 ;; ADD YOUR SMG PROVIDER RESPONSE HERE:
 ;; Create test/fixtures/smg-provider-actual-response.json and paste your
@@ -24,6 +28,7 @@
 (def smg-provider-actual-response
   (try (slurp "test/fixtures/smg-provider-actual-response.json")
        (catch Exception _ "PASTE_YOUR_SMG_PROVIDER_RESPONSE_IN_JSON_FILE")))
+
 
 ;; ============================================================================
 ;; UNIT TESTS
@@ -33,14 +38,14 @@
   (testing "Extracts JSON from markdown code blocks"
     (let
       [code-block
-         "```json\n{\n  \"title\": \"Test Title\",\n  \"description\": \"Test Desc\"\n}\n```"
+       "```json\n{\n  \"title\": \"Test Title\",\n  \"description\": \"Test Desc\"\n}\n```"
        result (ai/parse-json-content code-block)]
       (is (map? result))
       (is (= (:title result) "Test Title"))
       (is (= (:description result) "Test Desc"))))
   (testing "Parses direct JSON strings"
     (let [json-string
-            "{\"title\": \"Direct Title\", \"description\": \"Direct Desc\"}"
+          "{\"title\": \"Direct Title\", \"description\": \"Direct Desc\"}"
           result (ai/parse-json-content json-string)]
       (is (map? result))
       (is (= (:title result) "Direct Title"))
@@ -55,6 +60,7 @@
       (is (= result bad-json)))) ; Should return original on parse failure
   (testing "Handles nil input"
     (let [result (ai/parse-json-content nil)] (is (nil? result)))))
+
 
 (deftest test-extract-content
   (testing "Extracts and parses content from SMG provider format"
@@ -84,7 +90,7 @@
       (is (.contains (:description result) "Technical Requirements"))))
   (testing "Shows debug information when debug config enabled"
     (let [config {:debug true}]
-      (with-out-str ;; Capture debug output
+      (with-out-str ; Capture debug output
         (let [result (ai/extract-content openai-response-example config)]
           (is (map? result))
           (is (contains? result :title))))))
@@ -93,6 +99,7 @@
           result (ai/extract-content openai-response-example config)]
       (is (map? result))
       (is (= (:title result) "Enhanced Title")))))
+
 
 (deftest test-enhance-content-integration
   (testing "End-to-end enhancement with SMG provider response"
@@ -130,9 +137,9 @@
     (with-redefs [ai/call-ai-model (fn [_prompt _ai-config]
                                      {:success true,
                                       :content
-                                        (ai/extract-content
-                                          openrouter-linux-actual-response
-                                          {})})]
+                                      (ai/extract-content
+                                        openrouter-linux-actual-response
+                                        {})})]
       (let [result (ai/enhance-content
                      {:title "Update minReplicas of webServer to 6",
                       :description "we can't scale down far anymore"}
@@ -170,6 +177,7 @@
         ;; Should fall back to original content when no content returned
         (is (= (:title result) "Original Title"))
         (is (= (:description result) "Original Desc"))))))
+
 
 ;; Helper function for interactive testing
 (defn test-response-parsing

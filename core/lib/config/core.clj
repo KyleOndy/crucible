@@ -1,12 +1,15 @@
 (ns lib.config.core
   "Core configuration loading and management"
-  (:require [babashka.fs :as fs]
-            [clojure.edn :as edn]
-            [clojure.string :as str]))
+  (:require
+    [babashka.fs :as fs]
+    [clojure.edn :as edn]
+    [clojure.string :as str]))
+
 
 (def default-ai-prompt
   "Default AI prompt when neither :prompt nor :prompt-file is configured"
   "TASK: Rewrite title and description for clarity and professionalism. OUTPUT: Exactly two lines: Title: [enhanced title] Description: [enhanced description]. FORBIDDEN: explanations, rationale, technical details, implementation notes, business impact, examples, or any other text.")
+
 
 (def default-config
   {:jira {:base-url nil,
@@ -62,7 +65,7 @@
         :message-template [{:role "assistant", :content "{prompt}"}
                            {:role "user",
                             :content
-                              "Title: {title}\nDescription: {description}"}]},
+                            "Title: {title}\nDescription: {description}"}]},
    :workspace {:root-dir "workspace",
                :logs-dir "logs",
                :tickets-dir "tickets",
@@ -90,6 +93,7 @@
    ;; of activities to display ; How many days of. Jira history to fetch
    :editor nil})
 
+
 (defn expand-path
   "Expand ~ to user home directory"
   [path]
@@ -100,6 +104,7 @@
     (if (str/starts-with? path "~")
       (str (System/getProperty "user.home") (subs path 1))
       path)))
+
 
 (defn deep-merge
   "Deep merge two maps, with m2 values taking precedence"
@@ -112,6 +117,7 @@
     ;; Otherwise use m1
     :else m1))
 
+
 (defn read-file-content
   "I/O function to read file content with structured error handling"
   [path]
@@ -123,6 +129,7 @@
             :context {:path path, :exception (.getMessage e)}}))
     {:success true, :result nil}))
 
+
 (defn parse-edn-content
   "Pure function to parse EDN content"
   [content path]
@@ -132,6 +139,7 @@
            {:error :edn-parse-failed,
             :message "Failed to parse EDN content",
             :context {:path path, :exception (.getMessage e)}}))))
+
 
 (defn load-edn-file
   "Load and parse an EDN file using decomposed I/O functions, returning nil if it doesn't exist"
@@ -155,6 +163,7 @@
       (let [error-context (:context read-result)]
         (throw (ex-info (:message read-result) error-context))))))
 
+
 (defn load-home-config
   "Load config from user's home directory (XDG standard location)"
   []
@@ -163,10 +172,12 @@
         xdg-config-path (str (fs/path xdg-config-home "crucible" "config.edn"))]
     (load-edn-file xdg-config-path)))
 
+
 (defn load-project-config
   "Load config from current project directory"
   []
   (load-edn-file "crucible.edn"))
+
 
 (defn get-env-override
   "Get environment variable override for a config path"
@@ -181,6 +192,7 @@
                  (get env-map "CRUCIBLE_WORKSPACE_DIR"))
     :editor (get env-map "EDITOR")
     nil))
+
 
 (defn apply-env-overrides
   "Apply environment variable overrides to config"
@@ -197,6 +209,7 @@
                    #(or (get-env-override env-map [:workspace :root-dir]) %))
         (update :editor #(or (get-env-override env-map [:editor]) %)))))
 
+
 (defn expand-workspace-paths
   "Expand workspace paths to absolute paths"
   [config]
@@ -209,6 +222,7 @@
         (update-in [:workspace :docs-dir] #(when % (str (fs/path root-dir %))))
         (update-in [:workspace :prompts-dir]
                    #(when % (str (fs/path root-dir %)))))))
+
 
 (defn normalize-sprint-config
   "Normalize sprint configuration to use new unified format with backward compatibility.
@@ -223,18 +237,19 @@
         legacy-name-pattern (:sprint-name-pattern jira-config)
         ;; Create normalized sprint config (new format takes precedence)
         normalized-sprint
-          (-> sprint-config
-              ;; Use legacy values as defaults if new config doesn't
-              ;; specify them
-              (update :enabled #(if (nil? %) (boolean legacy-auto-add) %))
-              (update :debug #(if (nil? %) (boolean legacy-debug) %))
-              (update :auto-add-to-ticket
-                      #(if (nil? %) (boolean legacy-auto-add) %))
-              (update :fallback-board-ids
-                      #(if (empty? %) (or legacy-fallback-boards []) %))
-              (update :name-pattern #(if (nil? %) legacy-name-pattern %)))]
+        (-> sprint-config
+            ;; Use legacy values as defaults if new config doesn't
+            ;; specify them
+            (update :enabled #(if (nil? %) (boolean legacy-auto-add) %))
+            (update :debug #(if (nil? %) (boolean legacy-debug) %))
+            (update :auto-add-to-ticket
+                    #(if (nil? %) (boolean legacy-auto-add) %))
+            (update :fallback-board-ids
+                    #(if (empty? %) (or legacy-fallback-boards []) %))
+            (update :name-pattern #(if (nil? %) legacy-name-pattern %)))]
     ;; Return config with normalized sprint section
     (assoc config :sprint normalized-sprint)))
+
 
 (defn resolve-prompt-file-path
   "Resolve prompt file path - absolute, home-relative, or relative to prompts-dir"
@@ -248,6 +263,7 @@
       ;; Relative path - resolve against prompts-dir
       :else (str (fs/path (get-in config [:workspace :prompts-dir])
                           prompt-file-path)))))
+
 
 (defn load-prompt-file
   "Load prompt text from external file using decomposed I/O functions"
@@ -270,6 +286,7 @@
                            :original-path prompt-file-path,
                            :error (:exception error-context)})))))))
 
+
 (defn resolve-prompt-files
   "Resolve external prompt files in AI config"
   [config]
@@ -279,28 +296,30 @@
       (cond
         ;; Load from external file (prompt-file takes precedence)
         (and prompt-file (not (str/blank? prompt-file)))
-          (try (let [loaded-prompt (load-prompt-file prompt-file config)]
-                 (-> config
-                     (assoc-in [:ai :prompt] loaded-prompt)
-                     (assoc-in [:ai :prompt-file] prompt-file))) ; Keep file
-               ;; path for debugging
-               (catch Exception e
-                 (throw (ex-info (str "Error loading prompt file: "
-                                      (.getMessage e))
-                                 {:prompt-file prompt-file, :cause e}))))
+        (try (let [loaded-prompt (load-prompt-file prompt-file config)]
+               (-> config
+                   (assoc-in [:ai :prompt] loaded-prompt)
+                   (assoc-in [:ai :prompt-file] prompt-file))) ; Keep file
+             ;; path for debugging
+             (catch Exception e
+               (throw (ex-info (str "Error loading prompt file: "
+                                    (.getMessage e))
+                               {:prompt-file prompt-file, :cause e}))))
         ;; Use configured prompt or default
         prompt config
         ;; Neither prompt nor prompt-file configured - use default
         :else (assoc-in config [:ai :prompt] default-ai-prompt)))
     config))
 
+
 (defn config-locations
   "Return a string describing where config files are loaded from"
   []
   (str "Configuration is loaded from (in order of precedence):\n"
        "  1. ./crucible.edn (project-specific)\n"
-         "  2. ~/.config/crucible/config.edn (user config)\n"
+       "  2. ~/.config/crucible/config.edn (user config)\n"
        "  3. Environment variables (CRUCIBLE_*)\n" "  4. Built-in defaults"))
+
 
 (defn get-config-file-status
   "Get the actual status of config files and their paths"
@@ -318,16 +337,18 @@
                   :readable (and (fs/exists? xdg-path)
                                  (fs/readable? xdg-path))}}))
 
+
 (defn get-env-var-status
   "Get status of relevant environment variables"
   []
   (let [env-vars ["CRUCIBLE_JIRA_URL" "CRUCIBLE_JIRA_USERNAME"
                   "CRUCIBLE_JIRA_API_TOKEN" "CRUCIBLE_WORKSPACE_DIR" "EDITOR"]]
     (into {}
-          (map (fn [var] [var
-                          {:set (some? (System/getenv var)),
-                           :value (when-let [val (System/getenv var)]
-                                    (if (str/includes? var "TOKEN")
-                                      "*****" ; Hide sensitive values
-                                      val))}])
-            env-vars))))
+          (map (fn [var]
+                 [var
+                  {:set (some? (System/getenv var)),
+                   :value (when-let [val (System/getenv var)]
+                            (if (str/includes? var "TOKEN")
+                              "*****" ; Hide sensitive values
+                              val))}])
+               env-vars))))

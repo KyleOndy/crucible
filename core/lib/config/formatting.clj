@@ -1,7 +1,9 @@
 (ns lib.config.formatting
   "Configuration display, formatting, and workspace management"
-  (:require [babashka.fs :as fs]
-            [clojure.string :as str]))
+  (:require
+    [babashka.fs :as fs]
+    [clojure.string :as str]))
+
 
 (defn ensure-single-directory
   "I/O function to ensure a single directory exists with structured result"
@@ -14,6 +16,7 @@
            {:error :directory-creation-failed,
             :context {:path dir-path, :exception (.getMessage e)}}))))
 
+
 (defn build-directory-results
   "Pure function to build directory creation results map"
   [directories workspace-config directory-operations-fn]
@@ -23,17 +26,18 @@
                        operation-result (directory-operations-fn dir-path)]
                    (if (:success operation-result)
                      (assoc results
-                       dir-key (merge (:result operation-result)
-                                      {:description description}))
+                            dir-key (merge (:result operation-result)
+                                           {:description description}))
                      (assoc results
-                       dir-key {:created false,
-                                :exists false,
-                                :path dir-path,
-                                :description description,
-                                :error (get-in operation-result
-                                               [:context :exception]
-                                               "Unknown error")}))))
-         {})))
+                            dir-key {:created false,
+                                     :exists false,
+                                     :path dir-path,
+                                     :description description,
+                                     :error (get-in operation-result
+                                                    [:context :exception]
+                                                    "Unknown error")}))))
+               {})))
+
 
 (defn ensure-workspace-directories
   "Create missing workspace directories using decomposed I/O functions"
@@ -48,6 +52,7 @@
     (build-directory-results directories
                              workspace-config
                              ensure-single-directory)))
+
 
 (defn check-workspace-directories
   "Check which workspace directories are missing and return summary"
@@ -68,6 +73,7 @@
                                 :path (get workspace-config dir-key),
                                 :description desc})))}))
 
+
 (defn terminal-supports-color?
   "Check if the terminal supports color output"
   []
@@ -82,6 +88,7 @@
                                (str/includes? term "screen")
                                (str/includes? term "tmux")))))))))
 
+
 (def color-codes
   "ANSI color codes for terminal output"
   {:red "\033[31m",
@@ -89,6 +96,7 @@
    :green "\033[32m",
    :blue "\033[34m",
    :reset "\033[0m"})
+
 
 (defn colorize
   "Apply color to text if terminal supports it"
@@ -103,13 +111,26 @@
     (str (get color-codes color "") text (get color-codes :reset ""))
     text))
 
-(defn red [text] (colorize text :red))
 
-(defn yellow [text] (colorize text :yellow))
+(defn red
+  [text]
+  (colorize text :red))
 
-(defn green [text] (colorize text :green))
 
-(defn blue [text] (colorize text :blue))
+(defn yellow
+  [text]
+  (colorize text :yellow))
+
+
+(defn green
+  [text]
+  (colorize text :green))
+
+
+(defn blue
+  [text]
+  (colorize text :blue))
+
 
 ;; ASCII status indicators with optional color
 
@@ -118,20 +139,24 @@
   [text]
   (str (green "[OK]") " " text))
 
+
 (defn format-error
   "Format error indicator with optional color"
   [text]
   (str (red "[ERR]") " " text))
+
 
 (defn format-warning
   "Format warning indicator with optional color"
   [text]
   (str (yellow "[WARN]") " " text))
 
+
 (defn format-info
   "Format info indicator with optional color"
   [text]
   (str (blue "[INFO]") " " text))
+
 
 (defn debug-log
   "Log a debug message to stderr with timestamp if debug is enabled for the section"
