@@ -13,6 +13,8 @@ bb deps:check
 
 Capture the output table. If nothing is outdated, report that and stop.
 
+Note: `bb deps:check` exits with code 1 when outdated deps are found — this is normal, not an error.
+
 ### 2. Categorize updates
 
 Group the outdated deps by update type:
@@ -74,7 +76,7 @@ For each approved update:
   ```
   git ls-remote https://github.com/:owner/:repo refs/tags/:new-tag
   ```
-- Update `:sha` in the dep map
+- Update `:git/sha`, `:git/tag` in the dep map
 
 ### 6. Verify
 
