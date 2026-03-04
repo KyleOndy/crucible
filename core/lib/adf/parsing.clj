@@ -354,11 +354,13 @@
                                    str
                                    " "
                                    (:content line-data))
+            :header (conj groups line-data)
+            :horizontal-rule (conj groups line-data)
             groups)
           ;; Start new group
           :else
           (case line-type
-            :blank groups ; Skip blank lines
+            :blank (conj groups {:type :blank})
             :paragraph
             (conj groups {:type :paragraph, :content (:content line-data)})
             (:bullet-list :ordered-list :table-row)

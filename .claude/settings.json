@@ -15,6 +15,16 @@
           }
         ]
       }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bb lint"
+          }
+        ]
+      }
     ]
   }
 }

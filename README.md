@@ -99,6 +99,16 @@ docker ps | c pipe "Container status"
 
 ## Technical Architecture
 
+### Developer Setup
+
+After cloning, enable the git hooks:
+
+```bash
+git config core.hooksPath .githooks
+```
+
+This runs lint, format check, and tests before each commit.
+
 ### Development Approach
 
 Crucible uses a unified `bb.edn` configuration that serves both development and user-facing commands:

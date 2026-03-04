@@ -1,7 +1,8 @@
 (ns lib.adf-test
   (:require
-   [clojure.test :refer [deftest is testing]]
-   [lib.adf :as adf]))
+    [clojure.test :refer [deftest is testing]]
+    [lib.adf :as adf]))
+
 
 (deftest create-document-test
   (testing "create-document with empty content"
@@ -16,6 +17,7 @@
       (is (= (:type result) "doc"))
       (is (= (count (:content result)) 1)))))
 
+
 (deftest text-node-test
   (testing "create-text-node without marks"
     (let [result (adf/create-text-node "hello")]
@@ -29,6 +31,7 @@
       (is (= (:text result) "bold"))
       (is (= (:marks result) marks)))))
 
+
 (deftest formatting-marks-test
   (testing "strong mark" (is (= (adf/create-strong-mark) {:type "strong"})))
   (testing "emphasis mark" (is (= (adf/create-em-mark) {:type "em"})))
@@ -37,6 +40,7 @@
   (testing "link mark"
     (is (= (adf/create-link-mark "https://example.com")
            {:type "link", :attrs {:href "https://example.com"}}))))
+
 
 (deftest node-constructors-test
   (testing "create-paragraph"
@@ -86,6 +90,7 @@
       (is (= (get-in result [:content 0 :attrs :url])
              "https://example.com/image.png"))
       (is (= (get-in result [:content 0 :attrs :alt]) "alt text")))))
+
 
 (deftest markdown->adf-test
   (testing "nil input"
@@ -141,7 +146,7 @@
       (is (= (:marks (nth content 1)) [{:type "code"}]))))
   (testing "custom link"
     (let [result (adf/markdown->adf
-                  "Visit [GitHub](https://github.com) for code")
+                   "Visit [GitHub](https://github.com) for code")
           paragraph (first (:content result))
           content (:content paragraph)]
       (is (= (count content) 3))
@@ -207,7 +212,7 @@
              "Second paragraph."))))
   (testing "mixed formatting"
     (let [result (adf/markdown->adf
-                  "**Bold** and *italic* and ~~strike~~ and `code`")
+                   "**Bold** and *italic* and ~~strike~~ and `code`")
           paragraph (first (:content result))
           content (:content paragraph)]
       (is (= (count content) 7)) ; bold, text, italic, text, strike,
@@ -223,6 +228,7 @@
       (is (= (:type result) "doc"))
       (is (seq (:content result))))))
 
+
 (deftest parse-inline-formatting-test
   (testing "empty text" (is (= (adf/parse-inline-formatting "") [])))
   (testing "plain text"
@@ -234,6 +240,7 @@
       (is (= (count result) 3)) ; bold, " and ", italic
       (is (= (:marks (nth result 0)) [{:type "strong"}]))
       (is (= (:marks (nth result 2)) [{:type "em"}])))))
+
 
 (deftest find-pattern-matches-test
   (testing "find bold patterns"
@@ -285,6 +292,7 @@
     (let [result (adf/find-pattern-matches "" :bold)]
       (is (= (count result) 0)))))
 
+
 (deftest remove-overlapping-matches-test
   (testing "no overlaps"
     (let [matches [{:start 0, :end 5, :type :bold}
@@ -315,6 +323,7 @@
   (testing "empty matches"
     (let [result (adf/remove-overlapping-matches [])]
       (is (= (count result) 0)))))
+
 
 (deftest build-content-nodes-test
   (testing "no matches - plain text"
@@ -387,6 +396,7 @@
   (testing "empty text"
     (let [result (adf/build-content-nodes "" [])] (is (= (count result) 0)))))
 
+
 (deftest extract-formatting-patterns-test
   (testing "extracts all pattern types"
     (let [text
@@ -413,11 +423,12 @@
     (let [result (adf/extract-formatting-patterns "plain text")]
       (is (= (count result) 0)))))
 
+
 (deftest advanced-features-test
   (testing "table support"
     ;; Simple table
     (let [result (adf/markdown->adf
-                  "| Name | Age |\n|------|-----|\n| John | 30  |")
+                   "| Name | Age |\n|------|-----|\n| John | 30  |")
           table (first (:content result))]
       (is (= (:type table) "table"))
       (is (= (count (:content table)) 2)) ; header + 1 row
@@ -429,7 +440,7 @@
     ;; Table with formatting
     (let [result
           (adf/markdown->adf
-           "| **Name** | *Role* |\n|----------|--------|\n| John | `dev` |")
+            "| **Name** | *Role* |\n|----------|--------|\n| John | `dev` |")
           table (first (:content result))
           header-row (first (:content table))
           first-header (first (:content header-row))
@@ -452,7 +463,7 @@
     ;; Everything together
     (let [result
           (adf/markdown->adf
-           "# Title\n\n**Bold** and *italic* text.\n\n> This is a quote\n\n```clojure\n(+ 1 2)\n```\n\n- List item\n\n| Col1 | Col2 |\n|------|------|\n| A    | B    |\n\n---")
+            "# Title\n\n**Bold** and *italic* text.\n\n> This is a quote\n\n```clojure\n(+ 1 2)\n```\n\n- List item\n\n| Col1 | Col2 |\n|------|------|\n| A    | B    |\n\n---")
           content (:content result)]
       (is (>= (count content) 6)) ; At least: heading, paragraph,
       ;; blockquote, code, list, table, rule
@@ -462,10 +473,11 @@
       (is (= (:type (nth content 3)) "codeBlock"))
       (is (= (:type (nth content 4)) "bulletList")))))
 
+
 (deftest edge-cases-test
   (testing "empty table cells"
     (let [result (adf/markdown->adf
-                  "| A |   | C |\n|---|---|---|\n|   | B |   |")
+                   "| A |   | C |\n|---|---|---|\n|   | B |   |")
           table (first (:content result))
           data-row (second (:content table))
           empty-cell (first (:content data-row))
