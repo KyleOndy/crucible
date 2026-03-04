@@ -1,0 +1,30 @@
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: forge-mgmt
+  namespace: argocd
+spec:
+  generators:
+    - git:
+        repoURL: git://forge-git:9418/crucible
+        revision: forge
+        directories:
+          - path: manifests/mgmt/*
+  template:
+    metadata:
+      name: "mgmt-{{path.basename}}"
+    spec:
+      project: default
+      source:
+        repoURL: git://forge-git:9418/crucible
+        targetRevision: forge
+        path: "{{path}}"
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: argocd
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+          - ServerSideApply=true

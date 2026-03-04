@@ -1,0 +1,4 @@
+server = "{{upstream}}"
+
+[host."http://{{container-name}}:5000"]
+  capabilities = ["pull", "resolve"]

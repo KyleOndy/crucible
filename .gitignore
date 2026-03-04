@@ -22,3 +22,6 @@ workspace/
 # Local configuration (may contain credentials)
 crucible.edn
 temp/
+
+# Generated gateway config (contains runtime paths)
+.forge/

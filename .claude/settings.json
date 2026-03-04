@@ -28,7 +28,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bb lint"
+            "command": ".claude/hooks/lint-stop.sh"
           }
         ]
       }

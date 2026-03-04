@@ -1,0 +1,81 @@
+(ns lib.forge.config
+  "Parse and validate forge.yaml configuration"
+  (:require
+    [babashka.fs :as fs]
+    [clj-yaml.core :as yaml]
+    [clojure.string :as str]
+    [lib.result :as result]))
+
+
+(def default-config-path "forge.yaml")
+
+
+(defn load-config
+  "Load and parse forge.yaml from the given path (default: forge.yaml).
+  Returns result/success with parsed config or result/failure."
+  ([] (load-config default-config-path))
+  ([path]
+   (let [resolved (str (fs/expand-home path))]
+     (if-not (fs/exists? resolved)
+       (result/failure :not-found
+                       (str "forge.yaml not found: " resolved)
+                       {:path resolved})
+       (try
+         (let [raw (slurp resolved)
+               config (yaml/parse-string raw)]
+           (result/success config))
+         (catch Exception e
+           (result/failure :parse
+                           (str "Failed to parse forge.yaml: " (.getMessage e))
+                           {:path resolved})))))))
+
+
+(defn validate-config
+  "Validate that required top-level keys are present.
+  Returns result/success with config or result/failure."
+  [config]
+  (let [missing (cond-> []
+                  (not (:network config)) (conj ":network")
+                  (not (:mirrors config)) (conj ":mirrors")
+                  (not (:management config)) (conj ":management")
+                  (not (:clusters config)) (conj ":clusters"))]
+    (if (seq missing)
+      (result/failure :validation
+                      (str "forge.yaml missing required fields: "
+                           (str/join ", " missing)))
+      (result/success config))))
+
+
+(defn load-and-validate
+  "Load and validate forge.yaml. Returns result/success with config or result/failure."
+  ([] (load-and-validate default-config-path))
+  ([path]
+   (result/chain path load-config validate-config)))
+
+
+;; --- Helper fns ---
+
+(defn mirror-container-name
+  "Return the Docker container name for a mirror entry."
+  [mirror]
+  (str "forge-mirror-" (:name mirror)))
+
+
+(defn mirror-volume-name
+  "Return the Docker volume name for a mirror entry."
+  [mirror]
+  (str "forge-mirror-" (:name mirror) "-data"))
+
+
+(defn all-clusters
+  "Return all clusters including the management cluster."
+  [config]
+  (let [mgmt (assoc (:management config) :management? true)]
+    (into [mgmt] (:clusters config))))
+
+
+(defn expand-kubeconfig-dir
+  "Expand the kubeconfig_dir path, defaulting to ~/.kube/configs."
+  [config]
+  (let [dir (or (:kubeconfig_dir config) "~/.kube/configs")]
+    (str (fs/expand-home dir))))

@@ -61,6 +61,18 @@
                     :description "Pipe stdin to daily log"}
                    {:name "help"
                     :description "Show log help"}]}
+    {:name "forge"
+     :description "Local Kind cluster manager"
+     :subcommands [{:name "up"
+                    :description "Converge to desired state (idempotent)"}
+                   {:name "down"
+                    :description "Delete clusters; preserve mirrors and volumes"}
+                   {:name "status"
+                    :description "Show current state of all resources"}
+                   {:name "nuke"
+                    :description "Delete everything: mirrors, volumes, network"}
+                   {:name "help"
+                    :description "Show forge help"}]}
     {:name "completion"
      :description "Generate shell completions"
      :subcommands [{:name "zsh"

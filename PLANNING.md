@@ -118,3 +118,19 @@ Each cluster's kubeconfig is exported to `kubeconfig_dir/<name>.yaml`.
 | helm | ArgoCD chart installation |
 
 All pinned via Nix devShell.
+
+## Future Investigation: Kubernetes Client Library
+
+Currently forge shells out to `kubectl` for Kubernetes API operations. For future phases (ArgoCD installation, cluster registration, manifest application), consider replacing `kubectl` shell calls with a native JVM/Babashka client.
+
+**Options to evaluate:**
+
+| Library | Notes |
+|---------|-------|
+| [`kubernetes-api`](https://github.com/nubank/kubernetes-api) | Clojure, generates API from OpenAPI spec, data-driven. Best fit for Babashka. |
+| [`client-java`](https://github.com/kubernetes-client/java) | Official Java client, full-featured, heavier. |
+| [`k8s-api`](https://github.com/monkey-projects/k8s-api) | Lightweight Clojure wrapper over the REST API. |
+
+**Why bother:** structured return values, no PATH/env issues, easier testing without mocking shell commands.
+
+**Note:** `kind` has no API — Kind operations (create/delete cluster, get nodes, get kubeconfig) must always use the `kind` CLI. Only kubectl-equivalent operations are candidates for replacement.

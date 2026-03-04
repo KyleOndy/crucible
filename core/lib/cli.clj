@@ -4,6 +4,7 @@
     [clojure.string :as str]
     [lib.commands.completion :as completion-commands]
     [lib.commands.config :as config-commands]
+    [lib.commands.forge :as forge-commands]
     [lib.commands.jira :as jira-commands]
     [lib.commands.log :as log-commands]
     [lib.config :as config]))
@@ -21,6 +22,7 @@
        "  config            Configuration (use 'crucible config help')\n"
        "  jira              Jira operations (use 'crucible jira help')\n"
        "  log               Daily logging (use 'crucible log help')\n"
+       "  forge             Local Kind cluster manager (use 'crucible forge help')\n"
        "  completion        Generate shell completions (use 'crucible completion help')\n\n"
        "Debug Options:\n"
        "  --debug           Enable all debug modes\n"
@@ -161,6 +163,12 @@
            {:error :command-failed,
             :message (str "Jira command failed: " (.getMessage e)),
             :context {:command "jira", :args args}}))
+    "forge"
+    (try (forge-commands/forge-command args)
+         (catch Exception e
+           {:error :command-failed,
+            :message (str "Forge command failed: " (.getMessage e)),
+            :context {:command "forge", :args args}}))
     "completion"
     (try (completion-commands/completion-command args)
          (catch Exception e
@@ -175,7 +183,7 @@
     ;; Unknown command
     {:error :unknown-command,
      :message (str "Unknown command: " command),
-     :context {:available-commands ["help" "config" "jira" "log" "completion" "doctor"],
+     :context {:available-commands ["help" "config" "jira" "log" "forge" "completion" "doctor"],
                :action :show-help}}))
 
 
