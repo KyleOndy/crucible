@@ -111,7 +111,7 @@
     (let [parse-id (fn [id]
                      (result/success {:project "PROJ",
                                       :number (Integer/parseInt id)}))
-          validate-project (fn [ticket]
+          validate-project (fn [_ticket]
                              (result/failure :validation "Invalid project"))
           add-prefix (fn [ticket]
                        (result/success (str "Valid: " (:project ticket)
@@ -122,7 +122,7 @@
   (testing "Chaining with exception should be wrapped with safely"
     ;; If functions can throw exceptions, they should be wrapped with
     ;; safely
-    (let [parse-bad-number (fn [id]
+    (let [parse-bad-number (fn [_id]
                              (result/safely #(result/success
                                                {:project "PROJ",
                                                 :number (Integer/parseInt

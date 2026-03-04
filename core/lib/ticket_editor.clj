@@ -85,7 +85,7 @@
   (try (let [draft-dir (ensure-draft-directory)
              cutoff-time (-> (LocalDateTime/now)
                              (.minusDays days)
-                             (.toInstant (java.time.ZoneOffset/UTC)))
+                             (.toInstant java.time.ZoneOffset/UTC))
              deleted-files (atom [])]
          (when (fs/exists? draft-dir)
            (doseq [file (fs/list-dir draft-dir)]
@@ -99,9 +99,7 @@
                    :deleted-files @deleted-files,
                    :cutoff-days days}})
        (catch Exception e
-         {:error :cleanup-failed,
-          :message "Failed to clean old drafts",
-          :context {:days days, :exception (.getMessage e)}})))
+         {:success false, :error (.getMessage e)})))
 
 
 (defn load-draft-content

@@ -1,7 +1,5 @@
 (ns lib.adf.nodes
-  "ADF node constructors and document structure"
-  (:require
-    [clojure.string :as str]))
+  "ADF node constructors and document structure")
 
 
 ;; =============================================================================

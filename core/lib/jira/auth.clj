@@ -61,7 +61,7 @@
    Returns response with :status and :body keys.
    For error responses (status >= 400), body contains {:error :api-error, :status N, :message text}
    For success responses, body is parsed JSON or {:error :invalid-json, ...} if parsing fails"
-  [{:keys [base-url username api-token debug], :as jira-config} method path &
+  [{:keys [base-url username api-token debug]} method path &
    [opts]]
   (let [url (str base-url "/rest/api/3" path)
         auth-header (make-auth-header username api-token)

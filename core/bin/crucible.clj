@@ -2,28 +2,12 @@
 
 (ns bin.crucible
   (:require
-    [babashka.fs :as fs]
-    [babashka.process :as process]
-    [clojure.string :as str]
-    [lib.ai :as ai]
     [lib.cli :as cli]
     [lib.commands :as commands]
     [lib.config :as config]
-    [lib.daily-log :as daily-log]
     [lib.draft-management :as draft-management]
-    [lib.jira :as jira]
-    [lib.process-detection :as process-detection]
     [lib.sprint-detection :as sprint-detection]
-    [lib.story-creation :as story-creation]
-    [lib.ticket-editor :as ticket-editor])
-  (:import
-    (java.time
-      LocalDate
-      LocalDateTime)
-    (java.time.format
-      DateTimeFormatter)
-    (java.util
-      Locale)))
+    [lib.story-creation :as story-creation]))
 
 
 (defn quick-story-command
@@ -35,8 +19,7 @@
                     {:type :invalid-input, :value args})))
   (let [{:keys [args flags]} (cli/parse-flags args)
         summary (first args)
-        {:keys [editor dry-run file ai no-ai ai-only desc list-drafts
-                clean-drafts recover no-review iterate]}
+        {:keys [desc list-drafts clean-drafts recover iterate]}
         flags]
     ;; Handle draft management commands first
     (if-let [draft-result (draft-management/process-draft-commands
@@ -102,72 +85,70 @@
                   {:error :iterative-enhancement-failed,
                    :message (:message iterative-result),
                    :context {:action :exit-with-error}}
-                  (let [final-data (:result iterative-result)]
-                    ;; Skip normal AI review since iterative enhancement
-                    ;; handles it
-                    (let [sprint-info (sprint-detection/run-sprint-detection
-                                        jira-config)
-                          _ (sprint-detection/log-sprint-debug-info sprint-info
-                                                                    jira-config)
-                          dry-run-result (story-creation/handle-dry-run-mode
-                                           flags
-                                           final-data
-                                           sprint-info
-                                           jira-config)]
-                      ;; Handle dry-run mode
-                      (if (= :dry-run (get-in dry-run-result [:result :mode]))
-                        (let [result-data (:result dry-run-result)]
-                          {:success true,
-                           :result :dry-run-completed,
-                           :side-effect {:type :dry-run-display,
-                                         :title (:title result-data),
-                                         :description (:description
-                                                        result-data),
-                                         :file (:file result-data)}})
-                        ;; Continue with ticket creation
-                        (let [jira-validation
-                              (story-creation/validate-jira-config
-                                jira-config)]
-                          ;; Handle Jira validation errors
-                          (if (:error jira-validation)
-                            {:error :jira-config-invalid,
-                             :message "Jira configuration error",
-                             :context {:missing-fields
-                                       (get-in jira-validation
-                                               [:context :missing-fields]),
-                                       :action :exit-with-error}}
-                            ;; Create the ticket
-                            (let [issue-data (story-creation/build-issue-data
-                                               final-data
-                                               jira-config)
-                                  creation-result
-                                  (story-creation/create-jira-ticket
-                                    issue-data
-                                    final-data
-                                    jira-config
-                                    flags)]
-                              ;; Handle creation result
-                              (if (:success creation-result)
-                                (let [issue-key (get-in creation-result
-                                                        [:result :issue-key])
-                                      sprint-result
-                                      (sprint-detection/add-ticket-to-sprint
-                                        sprint-info
-                                        jira-config
-                                        issue-key)]
-                                  {:success true,
-                                   :result :ticket-created,
-                                   :side-effect {:type :creation-success,
-                                                 :issue-key issue-key,
-                                                 :sprint-info sprint-info,
-                                                 :sprint-result sprint-result}})
-                                ;; Handle creation error
-                                {:error :ticket-creation-failed,
-                                 :message (:message creation-result),
-                                 :context {:jira-error (get-in creation-result
-                                                               [:context
-                                                                :jira-error]),
-                                           :action :exit-with-error}})))))))))
+                  (let [final-data (:result iterative-result)
+                        sprint-info (sprint-detection/run-sprint-detection
+                                      jira-config)
+                        _ (sprint-detection/log-sprint-debug-info sprint-info
+                                                                  jira-config)
+                        dry-run-result (story-creation/handle-dry-run-mode
+                                         flags
+                                         final-data
+                                         sprint-info
+                                         jira-config)]
+                    ;; Handle dry-run mode
+                    (if (= :dry-run (get-in dry-run-result [:result :mode]))
+                      (let [result-data (:result dry-run-result)]
+                        {:success true,
+                         :result :dry-run-completed,
+                         :side-effect {:type :dry-run-display,
+                                       :title (:title result-data),
+                                       :description (:description
+                                                      result-data),
+                                       :file (:file result-data)}})
+                      ;; Continue with ticket creation
+                      (let [jira-validation
+                            (story-creation/validate-jira-config
+                              jira-config)]
+                        ;; Handle Jira validation errors
+                        (if (:error jira-validation)
+                          {:error :jira-config-invalid,
+                           :message "Jira configuration error",
+                           :context {:missing-fields
+                                     (get-in jira-validation
+                                             [:context :missing-fields]),
+                                     :action :exit-with-error}}
+                          ;; Create the ticket
+                          (let [issue-data (story-creation/build-issue-data
+                                             final-data
+                                             jira-config)
+                                creation-result
+                                (story-creation/create-jira-ticket
+                                  issue-data
+                                  final-data
+                                  jira-config
+                                  flags)]
+                            ;; Handle creation result
+                            (if (:success creation-result)
+                              (let [issue-key (get-in creation-result
+                                                      [:result :issue-key])
+                                    sprint-result
+                                    (sprint-detection/add-ticket-to-sprint
+                                      sprint-info
+                                      jira-config
+                                      issue-key)]
+                                {:success true,
+                                 :result :ticket-created,
+                                 :side-effect {:type :creation-success,
+                                               :issue-key issue-key,
+                                               :sprint-info sprint-info,
+                                               :sprint-result sprint-result}})
+                              ;; Handle creation error
+                              {:error :ticket-creation-failed,
+                               :message (:message creation-result),
+                               :context {:jira-error (get-in creation-result
+                                                             [:context
+                                                              :jira-error]),
+                                         :action :exit-with-error}}))))))))
               ;; Use normal enhancement flow
               (let [enhanced-data (story-creation/apply-ai-enhancement
                                     initial-data

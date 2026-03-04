@@ -28,7 +28,7 @@
 
 (defn handle-recover-draft
   "Recover ticket content from a draft file and recursively create ticket"
-  [recover-filename quick-story-fn]
+  [recover-filename _quick-story-fn]
   (when (str/blank? recover-filename)
     (throw (ex-info "Recovery filename cannot be blank"
                     {:filename recover-filename})))

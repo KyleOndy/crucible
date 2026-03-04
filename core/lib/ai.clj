@@ -61,7 +61,7 @@
         ;; Load from file (checks workspace then core/prompts/)
         file-prompt (load-prompt-file prompt-type config)]
     (when (:debug config)
-      (println (str "\n=== DEBUG: Prompt Selection ==="))
+      (println "\n=== DEBUG: Prompt Selection ===")
       (println (str "Iteration: " iteration-number))
       (println (str "Prompt type: " (name prompt-type)))
       (if file-prompt
@@ -451,7 +451,7 @@
           _ (when (:debug ai-config)
               (println "\n=== DEBUG: Gateway Test Request ===")
               (println (str "URL: " (:gateway-url ai-config)))
-              (println (str "Test request JSON:"))
+              (println "Test request JSON:")
               (println json-string)
               (println "====================================\n"))
           response (http/post (:gateway-url ai-config)

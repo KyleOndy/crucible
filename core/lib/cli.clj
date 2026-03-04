@@ -6,9 +6,7 @@
     [lib.commands.config :as config-commands]
     [lib.commands.jira :as jira-commands]
     [lib.commands.log :as log-commands]
-    [lib.config :as config]
-    [lib.daily-log :as daily-log]
-    [lib.jira :as jira]))
+    [lib.config :as config]))
 
 
 (def cli-spec {:help {:desc "Show help", :alias :h}})
@@ -38,7 +36,7 @@
     (throw (ex-info "Args must be sequential"
                     {:type :invalid-input, :value args})))
   (let [process-flag
-        (fn [{:keys [args flags remaining], :as acc} arg]
+        (fn [{:keys [remaining], :as acc} arg]
           (cond
             ;; Boolean flags without values
             (#{"-e" "--editor"} arg) (-> acc

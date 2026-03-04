@@ -23,11 +23,11 @@
 
 (defn get-my-recent-activity
   "Get meaningful recent activity on issues the current user is involved with"
-  [jira-config since-date activity-options]
+  [jira-config _since-date activity-options]
   (try
     (let [user-info (jira-auth/get-user-info jira-config)
           current-user-account-id (:accountId user-info)
-          current-user-display-name (:displayName user-info)
+          _current-user-display-name (:displayName user-info)
           ;; Extract configuration options with defaults
           activity-days (get activity-options :activity-days 5)
           exclude-own-activity (get activity-options :exclude-own-activity true)
@@ -60,7 +60,7 @@
         (mapcat
           (fn [issue]
             (let [issue-key (:key issue)
-                  summary (get-in issue [:fields :summary])
+                  _summary (get-in issue [:fields :summary])
                   changelog (get-in issue [:changelog :histories] [])]
               ;; Process changelog entries from the last few days
               (->>

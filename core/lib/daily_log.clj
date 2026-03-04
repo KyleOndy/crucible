@@ -196,11 +196,8 @@
     (throw (ex-info "Carry forward tasks must be a boolean"
                     {:type :invalid-input, :value carry-forward-tasks?})))
   (if (and log-path carry-forward-tasks?)
-    (try (->> (slurp log-path)
-              (hash-map :content)
-              (assoc :path log-path)
-              (hash-map :result)
-              (assoc :success true))
+    (try (let [content (slurp log-path)]
+           {:success true, :result {:content content, :path log-path}})
          (catch Exception e
            {:error :file-read-failed,
             :message "Failed to read previous log file",
@@ -311,30 +308,30 @@
         sprint-tickets (when sprint-info
                          (->> (:assigned-tickets sprint-info)
                               (map #(str "- " %))))]
-    (->> []
-         (cond-> has-any-context? (concat ["## Previous Context"]))
-         (cond-> last-log
-           (concat [(str "Last log: "
-                         (:date last-log)
-                         " ("
-                         (:days-ago last-log)
-                         " days ago)")]))
-         (cond-> (seq carried-tasks)
-           (concat (concat ["" "### Carried Forward Tasks"]
-                           (map format-task carried-tasks))))
-         (cond-> (seq jira-activity)
-           (concat (concat ["" "### Recent Jira Activity"]
-                           (map #(str "- " %) jira-activity))))
-         (cond-> sprint-info
-           (concat (concat ["" "### Sprint Status"]
-                           [(str "Sprint: "
-                                 (:name sprint-info)
-                                 " ("
-                                 (:days-remaining sprint-info)
-                                 " days remaining)")]
-                           (when (seq sprint-tickets)
-                             (concat ["Assigned tickets:"] sprint-tickets)))))
-         (cond-> has-any-context? (concat ["" "---" ""])))))
+    (-> []
+        (cond-> has-any-context? (concat ["## Previous Context"]))
+        (cond-> last-log
+          (concat [(str "Last log: "
+                        (:date last-log)
+                        " ("
+                        (:days-ago last-log)
+                        " days ago)")]))
+        (cond-> (seq carried-tasks)
+          (concat (concat ["" "### Carried Forward Tasks"]
+                          (map format-task carried-tasks))))
+        (cond-> (seq jira-activity)
+          (concat (concat ["" "### Recent Jira Activity"]
+                          (map #(str "- " %) jira-activity))))
+        (cond-> sprint-info
+          (concat (concat ["" "### Sprint Status"]
+                          [(str "Sprint: "
+                                (:name sprint-info)
+                                " ("
+                                (:days-remaining sprint-info)
+                                " days remaining)")]
+                          (when (seq sprint-tickets)
+                            (concat ["Assigned tickets:"] sprint-tickets)))))
+        (cond-> has-any-context? (concat ["" "---" ""])))))
 
 
 (defn add-context-sections

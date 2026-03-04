@@ -53,23 +53,18 @@
         formatted-time (.format timestamp time-formatter)
         working-dir (System/getProperty "user.dir")
         {:keys [command method is-detected]} command-info]
-    (->> (str "### Command output at "
-              formatted-time
-              "\n"
-              "Working directory: "
-              working-dir
-              "\n")
-         (cond-> command (str "Command: `" command "`\n"))
-         (cond-> (and is-detected method)
-           (str (case method
-                  :processhandle "(auto-detected via ProcessHandle)\n"
-                  :ps "(auto-detected via ps)\n"
-                  :none ""
-                  nil "")))
-         (str "\n```bash\n" stdin-content)
-         (cond-> (not (str/ends-with? stdin-content "\n")) (str "\n"))
-         (str "```\n")
-         (str "\n"))))
+    (str "### Command output at " formatted-time "\n"
+         "Working directory: " working-dir "\n"
+         (when command (str "Command: `" command "`\n"))
+         (when (and is-detected method)
+           (case method
+             :processhandle "(auto-detected via ProcessHandle)\n"
+             :ps "(auto-detected via ps)\n"
+             :none ""
+             nil ""))
+         "\n```bash\n" stdin-content
+         (when (not (str/ends-with? stdin-content "\n")) "\n")
+         "```\n\n")))
 
 
 (defn insert-log-content

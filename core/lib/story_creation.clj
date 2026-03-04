@@ -117,7 +117,7 @@
     (println "[r] Resubmit to AI for further enhancement")
     (println "[d] Done - create Jira ticket with current content")
     (println "[e] Edit again in editor")
-    (when can-revert? (println (str "[p] Revert to previous version")))
+    (when can-revert? (println "[p] Revert to previous version"))
     (println "[q] Quit without creating ticket")
     (print (str "Choice (" (if can-revert? "r/d/e/p/q" "r/d/e/q") "): "))
     (flush)

@@ -230,9 +230,7 @@
                                               remaining)
                        nested-list
                        (when (seq nested-items)
-                         (let [nested-level (apply min
-                                                   (map :level nested-items))
-                               first-nested-type (:line-type
+                         (let [first-nested-type (:line-type
                                                    (first nested-items))
                                nested-list-type (if (= first-nested-type
                                                        :ordered)

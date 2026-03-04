@@ -1,7 +1,6 @@
 (ns lib.ai-test
   "Tests for lib.ai response parsing with real provider data"
   (:require
-    [cheshire.core :as json]
     [clojure.test :refer [deftest is testing]]
     [lib.ai :as ai]))
 

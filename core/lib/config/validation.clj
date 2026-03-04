@@ -45,7 +45,7 @@
   (let [{:keys [pass-path stderr]} error-context]
     (cond (str/includes? stderr "is not in the password store")
           (str "\n"
-               (str "ERROR: Password entry not found: " pass-path)
+               "ERROR: Password entry not found: " pass-path
                "\n\n"
                "The entry '" pass-path
                "' does not exist in your password store.\n\n"
@@ -68,8 +68,8 @@
                "To initialize:\n" "  pass init <your-gpg-id>\n\n"
                "To find your GPG ID:\n" "  gpg --list-secret-keys")
           :else (str "\n"
-                     (str "ERROR: Failed to retrieve password from pass: "
-                          pass-path)
+                     "ERROR: Failed to retrieve password from pass: "
+                     pass-path
                      "\n\n"
                      "Pass command output:\n"
                      (when-not (str/blank? stderr)
