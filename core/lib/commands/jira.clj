@@ -1,7 +1,8 @@
 (ns lib.commands.jira
   "Jira command dispatcher and subcommand routing"
   (:require
-    [lib.commands :as commands]))
+    [lib.commands :as commands]
+    [lib.result :as result]))
 
 
 (defn jira-help
@@ -38,38 +39,42 @@
   "Dispatch Jira subcommands to appropriate handlers.
    Returns result or structured error."
   [subcommand args create-story-fn]
-  (case subcommand
-    ("help" "-h" "--help" nil)
+  (if (result/help-requested? args)
     {:success true,
      :result :help-displayed,
      :side-effect (println (jira-help))}
+    (case subcommand
+      ("help" "-h" "--help" nil)
+      {:success true,
+       :result :help-displayed,
+       :side-effect (println (jira-help))}
 
-    "create"
-    (try (create-story-fn args)
-         (catch Exception e
-           {:error :command-failed,
-            :message (str "Create command failed: " (.getMessage e)),
-            :context {:command "jira create", :args args}}))
+      "create"
+      (try (create-story-fn args)
+           (catch Exception e
+             {:error :command-failed,
+              :message (str "Create command failed: " (.getMessage e)),
+              :context {:command "jira create", :args args}}))
 
-    "inspect"
-    (try {:success true, :result (commands/inspect-ticket-command args)}
-         (catch Exception e
-           {:error :command-failed,
-            :message (str "Inspect command failed: " (.getMessage e)),
-            :context {:command "jira inspect", :args args}}))
+      "inspect"
+      (try {:success true, :result (commands/inspect-ticket-command args)}
+           (catch Exception e
+             {:error :command-failed,
+              :message (str "Inspect command failed: " (.getMessage e)),
+              :context {:command "jira inspect", :args args}}))
 
-    "take"
-    (try {:success true, :result (commands/take-command args)}
-         (catch Exception e
-           {:error :command-failed,
-            :message (str "Take command failed: " (.getMessage e)),
-            :context {:command "jira take", :args args}}))
+      "take"
+      (try {:success true, :result (commands/take-command args)}
+           (catch Exception e
+             {:error :command-failed,
+              :message (str "Take command failed: " (.getMessage e)),
+              :context {:command "jira take", :args args}}))
 
-    ;; Unknown subcommand
-    {:error :unknown-subcommand,
-     :message (str "Unknown jira subcommand: " subcommand),
-     :context {:available-subcommands ["create" "inspect" "take" "help"],
-               :action :show-help}}))
+      ;; Unknown subcommand
+      {:error :unknown-subcommand,
+       :message (str "Unknown jira subcommand: " subcommand),
+       :context {:available-subcommands ["create" "inspect" "take" "help"],
+                 :action :show-help}})))
 
 
 (defn jira-command

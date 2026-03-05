@@ -102,6 +102,24 @@
   (docker "rm" "-f" name))
 
 
+(defn docker-tag
+  "Tag a Docker image. Returns result."
+  [source target]
+  (docker "tag" source target))
+
+
+(defn docker-push
+  "Push a Docker image. Returns result."
+  [image]
+  (docker "push" image))
+
+
+(defn docker-image-inspect
+  "Inspect a Docker image. Returns result/success if found, result/failure if not."
+  [image]
+  (docker "image" "inspect" image))
+
+
 (defn docker-build
   "Build a Docker image from a Dockerfile directory. Returns result."
   [tag context-dir]
@@ -212,12 +230,6 @@
   "Run a command inside a Docker container with stdin input. Returns result."
   [input container & cmd]
   (apply run-cmd-in input "docker" "exec" "-i" container cmd))
-
-
-(defn kind-load-image
-  "Load a local Docker image into a Kind cluster. Returns result."
-  [cluster-name image-name]
-  (run-cmd "kind" "load" "docker-image" image-name "--name" cluster-name))
 
 
 ;; --- kubectl helpers ---

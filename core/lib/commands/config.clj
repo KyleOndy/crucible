@@ -1,7 +1,8 @@
 (ns lib.commands.config
   "Config command dispatcher and subcommand routing"
   (:require
-    [lib.commands :as commands]))
+    [lib.commands :as commands]
+    [lib.result :as result]))
 
 
 (defn config-help
@@ -20,24 +21,28 @@
   "Dispatch config subcommands to appropriate handlers.
    Returns result or structured error."
   [subcommand args]
-  (case subcommand
-    ("help" "-h" "--help" nil)
+  (if (result/help-requested? args)
     {:success true,
      :result :help-displayed,
      :side-effect (println (config-help))}
+    (case subcommand
+      ("help" "-h" "--help" nil)
+      {:success true,
+       :result :help-displayed,
+       :side-effect (println (config-help))}
 
-    "init-prompt"
-    (try {:success true, :result (commands/init-prompt-command args)}
-         (catch Exception e
-           {:error :command-failed,
-            :message (str "Init prompt command failed: " (.getMessage e)),
-            :context {:command "config init-prompt", :args args}}))
+      "init-prompt"
+      (try {:success true, :result (commands/init-prompt-command args)}
+           (catch Exception e
+             {:error :command-failed,
+              :message (str "Init prompt command failed: " (.getMessage e)),
+              :context {:command "config init-prompt", :args args}}))
 
-    ;; Unknown subcommand
-    {:error :unknown-subcommand,
-     :message (str "Unknown config subcommand: " subcommand),
-     :context {:available-subcommands ["init-prompt" "help"],
-               :action :show-help}}))
+      ;; Unknown subcommand
+      {:error :unknown-subcommand,
+       :message (str "Unknown config subcommand: " subcommand),
+       :context {:available-subcommands ["init-prompt" "help"],
+                 :action :show-help}})))
 
 
 (defn config-command

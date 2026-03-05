@@ -74,6 +74,32 @@
     (into [mgmt] (:clusters config))))
 
 
+(defn parse-image-ref
+  "Split an image string into {:registry :path :tag}.
+  Images without a registry prefix are assumed to be docker.io."
+  [image]
+  (let [[name-part tag] (str/split image #":" 2)
+        tag (or tag "latest")
+        parts (str/split name-part #"/")
+        known-registries #{"docker.io" "ghcr.io" "quay.io" "gcr.io" "registry.k8s.io"}
+        has-registry? (and (> (count parts) 1)
+                           (or (contains? known-registries (first parts))
+                               (str/includes? (first parts) ".")))]
+    (if has-registry?
+      {:registry (first parts)
+       :path (str/join "/" (rest parts))
+       :tag tag}
+      {:registry "docker.io"
+       :path name-part
+       :tag tag})))
+
+
+(defn find-mirror-for-registry
+  "Return the mirror config entry whose :registry matches the given registry string, or nil."
+  [mirrors registry]
+  (first (filter #(= (:registry %) registry) mirrors)))
+
+
 (defn expand-kubeconfig-dir
   "Expand the kubeconfig_dir path, defaulting to ~/.kube/configs."
   [config]

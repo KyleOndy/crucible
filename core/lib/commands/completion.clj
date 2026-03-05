@@ -1,7 +1,8 @@
 (ns lib.commands.completion
   "Shell completion generator for Crucible CLI"
   (:require
-    [clojure.string :as str]))
+    [clojure.string :as str]
+    [lib.result :as result]))
 
 
 (def command-spec
@@ -222,28 +223,32 @@
 
 (defn dispatch-completion-command
   "Dispatch completion subcommands to appropriate handlers"
-  [subcommand _args]
-  (case subcommand
-    ("help" "-h" "--help" nil)
+  [subcommand args]
+  (if (result/help-requested? args)
     {:success true
      :result :help-displayed
      :side-effect (println (completion-help))}
-
-    "zsh"
-    (try
-      (println (generate-zsh-completion))
+    (case subcommand
+      ("help" "-h" "--help" nil)
       {:success true
-       :result :completion-generated}
-      (catch Exception e
-        {:error :command-failed
-         :message (str "Completion generation failed: " (.getMessage e))
-         :context {:command "completion zsh"}}))
+       :result :help-displayed
+       :side-effect (println (completion-help))}
 
-    ;; Unknown subcommand
-    {:error :unknown-subcommand
-     :message (str "Unknown completion subcommand: " subcommand)
-     :context {:available-subcommands ["zsh" "help"]
-               :action :show-help}}))
+      "zsh"
+      (try
+        (println (generate-zsh-completion))
+        {:success true
+         :result :completion-generated}
+        (catch Exception e
+          {:error :command-failed
+           :message (str "Completion generation failed: " (.getMessage e))
+           :context {:command "completion zsh"}}))
+
+      ;; Unknown subcommand
+      {:error :unknown-subcommand
+       :message (str "Unknown completion subcommand: " subcommand)
+       :context {:available-subcommands ["zsh" "help"]
+                 :action :show-help}})))
 
 
 (defn completion-command

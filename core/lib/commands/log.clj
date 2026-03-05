@@ -2,7 +2,8 @@
   "Log command dispatcher and subcommand routing"
   (:require
     [lib.commands.pipe :as pipe]
-    [lib.daily-log :as daily-log]))
+    [lib.daily-log :as daily-log]
+    [lib.result :as result]))
 
 
 (defn log-help
@@ -32,43 +33,47 @@
   "Dispatch log subcommands to appropriate handlers.
    Returns result or structured error."
   [subcommand args]
-  (case subcommand
-    ("help" "-h" "--help")
+  (if (result/help-requested? args)
     {:success true,
      :result :help-displayed,
      :side-effect (println (log-help))}
+    (case subcommand
+      ("help" "-h" "--help")
+      {:success true,
+       :result :help-displayed,
+       :side-effect (println (log-help))}
 
-    ;; Default behavior: no subcommand or explicit "open"
-    (nil "open")
-    (let [date-arg (first args)
-          result (cond
-                   ;; No date arg - open today
-                   (nil? date-arg) (daily-log/open-daily-log)
-                   ;; Date arg provided - open relative date
-                   :else (daily-log/open-log-for-relative-date date-arg))]
-      (if (:error result)
-        result
-        {:success true, :result result}))
+      ;; Default behavior: no subcommand or explicit "open"
+      (nil "open")
+      (let [date-arg (first args)
+            result (cond
+                     ;; No date arg - open today
+                     (nil? date-arg) (daily-log/open-daily-log)
+                     ;; Date arg provided - open relative date
+                     :else (daily-log/open-log-for-relative-date date-arg))]
+        (if (:error result)
+          result
+          {:success true, :result result}))
 
-    "start-day"
-    (try {:success true, :result (daily-log/start-day-command)}
-         (catch Exception e
-           {:error :command-failed,
-            :message (str "Start day command failed: " (.getMessage e)),
-            :context {:command "log start-day"}}))
+      "start-day"
+      (try {:success true, :result (daily-log/start-day-command)}
+           (catch Exception e
+             {:error :command-failed,
+              :message (str "Start day command failed: " (.getMessage e)),
+              :context {:command "log start-day"}}))
 
-    "pipe"
-    (try {:success true, :result (apply pipe/pipe-command args)}
-         (catch Exception e
-           {:error :command-failed,
-            :message (str "Pipe command failed: " (.getMessage e)),
-            :context {:command "log pipe", :args args}}))
+      "pipe"
+      (try {:success true, :result (apply pipe/pipe-command args)}
+           (catch Exception e
+             {:error :command-failed,
+              :message (str "Pipe command failed: " (.getMessage e)),
+              :context {:command "log pipe", :args args}}))
 
-    ;; Unknown subcommand
-    {:error :unknown-subcommand,
-     :message (str "Unknown log subcommand: " subcommand),
-     :context {:available-subcommands ["open" "start-day" "pipe" "help"],
-               :action :show-help}}))
+      ;; Unknown subcommand
+      {:error :unknown-subcommand,
+       :message (str "Unknown log subcommand: " subcommand),
+       :context {:available-subcommands ["open" "start-day" "pipe" "help"],
+                 :action :show-help}})))
 
 
 (defn log-command

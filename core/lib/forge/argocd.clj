@@ -11,6 +11,7 @@
 (def ^:private git-server-manifest "manifests/bootstrap/git-server.yaml")
 (def ^:private git-image-name "forge-git")
 (def ^:private git-dockerfile-dir "docker/gitserver")
+(def ^:private dockerio-mirror-name "dockerio")
 
 
 (defn ensure-argocd-namespace
@@ -50,11 +51,20 @@
                                   argocd-namespace 300 kubeconfig))))))))
 
 
+(defn- find-dockerio-port
+  "Return the host_port for the dockerio mirror, or nil if not configured."
+  [mirrors-cfg]
+  (->> mirrors-cfg
+       (filter #(= dockerio-mirror-name (:name %)))
+       first
+       :host_port))
+
+
 (defn ensure-git-server
-  "Build git-server image, load into Kind cluster, and apply Deployment + Service.
+  "Build git-server image, push to dockerio mirror, and apply Deployment + Service.
   Creates the argocd namespace if needed so this can run concurrently with ensure-argocd.
   Returns result."
-  [mgmt-name kubeconfig]
+  [_mgmt-name kubeconfig mirrors-cfg]
   (let [ns-res (ensure-argocd-namespace kubeconfig)]
     (if (result/failure? ns-res)
       ns-res
@@ -63,14 +73,20 @@
         (let [build-res (shell/docker-build git-image-name git-dockerfile-dir)]
           (if (result/failure? build-res)
             build-res
-            (do
-              (println "  Loading image into Kind cluster")
-              (let [load-res (shell/kind-load-image mgmt-name git-image-name)]
-                (if (result/failure? load-res)
-                  load-res
+            (let [host-port (find-dockerio-port mirrors-cfg)
+                  mirror-ref (str "localhost:" host-port "/forge/forge-git:latest")]
+              (println "  Tagging image for mirror")
+              (let [tag-res (shell/docker-tag (str git-image-name ":latest") mirror-ref)]
+                (if (result/failure? tag-res)
+                  tag-res
                   (do
-                    (println "  Applying git-server manifest")
-                    (shell/kubectl-apply git-server-manifest kubeconfig)))))))))))
+                    (println "  Pushing image to dockerio mirror")
+                    (let [push-res (shell/docker-push mirror-ref)]
+                      (if (result/failure? push-res)
+                        push-res
+                        (do
+                          (println "  Applying git-server manifest")
+                          (shell/kubectl-apply git-server-manifest kubeconfig))))))))))))))
 
 
 (defn ensure-app-of-apps

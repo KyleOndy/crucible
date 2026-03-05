@@ -1,15 +1,21 @@
 network: forge
 
+pre_push:
+  - modular/max-openai-api:nightly
+
 mirrors:
   - name: dockerio
     upstream: https://registry-1.docker.io
     registry: docker.io
+    host_port: 5100
   - name: ghcrio
     upstream: https://ghcr.io
     registry: ghcr.io
+    host_port: 5101
   - name: quayio
     upstream: https://quay.io
     registry: quay.io
+    host_port: 5102
 
 management:
   name: forge-mgmt

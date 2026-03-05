@@ -240,6 +240,12 @@
             value))
 
 
+(defn help-requested?
+  "Return true if args contain a help flag (-h or --help)."
+  [args]
+  (boolean (some #{"-h" "--help"} args)))
+
+
 ;; Safe Execution
 
 (defn safely

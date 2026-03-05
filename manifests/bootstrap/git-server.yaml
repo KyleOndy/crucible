@@ -15,8 +15,8 @@ spec:
     spec:
       containers:
         - name: git-daemon
-          image: forge-git:latest
-          imagePullPolicy: Never
+          image: docker.io/forge/forge-git:latest
+          imagePullPolicy: IfNotPresent
           command: ["git", "daemon", "--verbose", "--export-all", "--base-path=/git", "/git"]
           ports:
             - containerPort: 9418

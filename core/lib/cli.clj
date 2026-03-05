@@ -7,10 +7,21 @@
     [lib.commands.forge :as forge-commands]
     [lib.commands.jira :as jira-commands]
     [lib.commands.log :as log-commands]
-    [lib.config :as config]))
+    [lib.config :as config]
+    [lib.result :as result]))
 
 
 (def cli-spec {:help {:desc "Show help", :alias :h}})
+
+
+(defn doctor-help
+  []
+  (str "Crucible Doctor\n\n"
+       "Usage: crucible doctor\n\n"
+       "Runs system health checks:\n"
+       "  - Required tools available (kubectl, kind, helm, etc.)\n"
+       "  - Jira credentials configured and reachable\n"
+       "  - Configuration file present and valid\n"))
 
 
 (defn help-text
@@ -175,11 +186,15 @@
            {:error :command-failed,
             :message (str "Completion command failed: " (.getMessage e)),
             :context {:command "completion", :args args}}))
-    "doctor" (try {:success true, :result ((:doctor command-registry))}
-                  (catch Exception e
-                    {:error :command-failed,
-                     :message (str "Doctor command failed: " (.getMessage e)),
-                     :context {:command "doctor"}}))
+    "doctor" (if (result/help-requested? args)
+               {:success true,
+                :result :help-displayed,
+                :side-effect (println (doctor-help))}
+               (try {:success true, :result ((:doctor command-registry))}
+                    (catch Exception e
+                      {:error :command-failed,
+                       :message (str "Doctor command failed: " (.getMessage e)),
+                       :context {:command "doctor"}})))
     ;; Unknown command
     {:error :unknown-command,
      :message (str "Unknown command: " command),
