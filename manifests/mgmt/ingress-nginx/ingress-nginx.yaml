@@ -13,9 +13,11 @@ spec:
       valuesObject:
         controller:
           hostPort:
-            enabled: true
+            enabled: false
           service:
-            type: ClusterIP
+            type: LoadBalancer
+            annotations:
+              metallb.universe.tf/loadBalancerIPs: "172.20.200.1"
           watchIngressWithoutClass: true
   destination:
     server: https://kubernetes.default.svc

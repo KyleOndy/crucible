@@ -1,3 +1,0 @@
-http://*.{{cluster-name}}.forge.test {
-  reverse_proxy {{cluster-name}}-control-plane:80
-}

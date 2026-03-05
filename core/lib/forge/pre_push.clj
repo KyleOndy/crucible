@@ -8,6 +8,7 @@
 
 (defn- push-one
   "Attempt to tag and push a single cached image into the appropriate mirror.
+  Skips if the target tag already exists locally (already pushed in a prior run).
   Returns a map with :image and :status (:skipped/:ok/:error)."
   [image mirrors-cfg]
   (let [inspect-res (shell/docker-image-inspect image)]
@@ -21,22 +22,26 @@
           (do
             (println (str "  [skip] " image " — no mirror configured for " registry))
             {:image image :status :skipped})
-          (let [target (str "localhost:" (:host_port mirror) "/" path ":" tag)
-                tag-res (shell/docker-tag image target)]
-            (if (result/failure? tag-res)
+          (let [target (str "localhost:" (:host_port mirror) "/" path ":" tag)]
+            (if (result/success? (shell/docker-image-inspect target))
               (do
-                (println (str "  [warn] " image " — tag failed: "
-                              (get-in tag-res [:error :message])))
-                {:image image :status :error})
-              (let [push-res (shell/docker-push target)]
-                (if (result/failure? push-res)
+                (println (str "  [skip] " image " — already tagged as " target))
+                {:image image :status :skipped})
+              (let [tag-res (shell/docker-tag image target)]
+                (if (result/failure? tag-res)
                   (do
-                    (println (str "  [warn] " image " — push failed: "
-                                  (get-in push-res [:error :message])))
+                    (println (str "  [warn] " image " — tag failed: "
+                                  (get-in tag-res [:error :message])))
                     {:image image :status :error})
-                  (do
-                    (println (str "  [ok]   " image " → " target))
-                    {:image image :status :ok}))))))))))
+                  (let [push-res (shell/docker-push target)]
+                    (if (result/failure? push-res)
+                      (do
+                        (println (str "  [warn] " image " — push failed: "
+                                      (get-in push-res [:error :message])))
+                        {:image image :status :error})
+                      (do
+                        (println (str "  [ok]   " image " → " target))
+                        {:image image :status :ok}))))))))))))
 
 
 (defn pre-push-images

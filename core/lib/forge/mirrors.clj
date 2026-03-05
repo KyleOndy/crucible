@@ -33,17 +33,20 @@
 
 
 (defn- zot-config-json
-  "Return Zot config JSON string for the given upstream URL."
+  "Return Zot config JSON string. When upstream is provided, enables on-demand
+  sync from that registry. When nil, creates a plain push-only registry."
   [upstream]
-  (json/generate-string
-    {"distSpecVersion" "1.1.0"
-     "storage"         {"rootDirectory" "/var/lib/zot"}
-     "http"            {"address" "0.0.0.0" "port" "5000" "compat" ["docker2s2"]}
-     "extensions"      {"sync" {"enable"     true
-                                "registries" [{"urls"      [upstream]
-                                               "onDemand"  true
-                                               "tlsVerify" true
-                                               "content"   [{"prefix" "**"}]}]}}}))
+  (let [base {"distSpecVersion" "1.1.0"
+              "storage"         {"rootDirectory" "/var/lib/zot"}
+              "http"            {"address" "0.0.0.0" "port" "5000" "compat" ["docker2s2"]}}]
+    (json/generate-string
+      (if upstream
+        (assoc base "extensions" {"sync" {"enable"     true
+                                          "registries" [{"urls"      [upstream]
+                                                         "onDemand"  true
+                                                         "tlsVerify" true
+                                                         "content"   [{"prefix" "**"}]}]}})
+        base))))
 
 
 (defn- write-zot-config

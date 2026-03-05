@@ -1,4 +1,12 @@
 network: forge
+subnet: "172.20.0.0/16"
+
+metallb:
+  version: "0.15.3"
+  pools:
+    forge-mgmt: "172.20.200.0/24"
+    forge-1: "172.20.201.0/24"
+    forge-2: "172.20.202.0/24"
 
 pre_push:
   - modular/max-openai-api:nightly
@@ -16,6 +24,9 @@ mirrors:
     upstream: https://quay.io
     registry: quay.io
     host_port: 5102
+  - name: ecr
+    registry: 381491890578.dkr.ecr.us-east-1.amazonaws.com
+    host_port: 5103
 
 management:
   name: forge-mgmt

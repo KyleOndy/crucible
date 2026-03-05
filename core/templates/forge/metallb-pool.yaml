@@ -1,0 +1,18 @@
+apiVersion: metallb.io/v1beta1
+kind: IPAddressPool
+metadata:
+  name: forge-pool
+  namespace: metallb-system
+spec:
+  addresses:
+    - {{pool-range}}
+  avoidBuggyIPs: true
+---
+apiVersion: metallb.io/v1beta1
+kind: L2Advertisement
+metadata:
+  name: forge-l2
+  namespace: metallb-system
+spec:
+  ipAddressPools:
+    - forge-pool

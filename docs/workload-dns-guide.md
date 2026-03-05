@@ -2,41 +2,49 @@
 
 This guide explains how forge routes DNS to workload clusters and what you need to deploy in a workload cluster to expose services via `*.forge.test`.
 
+## Prerequisites
+
+**docker-mac-net-connect** must be installed and running on the Mac host. It creates a WireGuard tunnel from macOS into the Docker VM, making Docker network IPs directly routable from the host.
+
+```bash
+brew install chipmk/tap/docker-mac-net-connect
+sudo brew services start chipmk/tap/docker-mac-net-connect
+```
+
 ## How Forge DNS Routing Works
 
-Traffic flows through three layers:
+Traffic flows through two layers:
 
 ```
 Browser / curl
-    │  *.forge.test
-    ▼
+    |  *.forge.test
+    v
 dnsmasq  (host system)
-    │  *.forge.test → 127.0.0.1
-    ▼
-Caddy  (Docker container on host network)
-    │  *.forge-1.forge.test → forge-1-control-plane:80
-    │  *.forge-2.forge.test → forge-2-control-plane:80
-    │  argocd.forge.test    → forge-mgmt-control-plane:80
-    ▼
-Ingress controller  (running in the Kind cluster, bound to hostPort 80)
-    │
-    ▼
-Kubernetes Service → Pod
+    |  argocd.forge.test        -> 172.20.200.1
+    |  *.forge-1.forge.test     -> 172.20.201.1
+    |  *.forge-2.forge.test     -> 172.20.202.1
+    v
+Ingress controller  (MetalLB LoadBalancer IP, running in the Kind cluster)
+    |
+    v
+Kubernetes Service -> Pod
 ```
 
-**dnsmasq** resolves all `*.forge.test` names to `127.0.0.1`, so every subdomain reaches Caddy on the host.
+**dnsmasq** resolves each subdomain pattern directly to the MetalLB LoadBalancer IP assigned to that cluster's ingress controller. With docker-mac-net-connect running, these IPs (in the `172.20.0.0/16` Docker bridge network) are reachable from macOS.
 
-**Caddy** inspects the `Host` header and reverse-proxies to the appropriate Kind control-plane container. Caddy and the Kind containers share a Docker bridge network, so `forge-1-control-plane` is a resolvable hostname inside that network.
+**MetalLB** assigns a deterministic IP from each cluster's pool (first host address, i.e. `.1`). The ingress controller receives a LoadBalancer service with that IP.
 
-The Caddy configuration is generated from `forge.yaml` at `forge up` time and lives at `.forge/gateway/Caddyfile`. A workload cluster entry looks like:
+### dnsmasq Configuration
+
+Update your nix-darwin dnsmasq config to resolve per-cluster names directly to MetalLB IPs:
 
 ```
-http://*.forge-1.forge.test {
-  reverse_proxy forge-1-control-plane:80
-}
+address=/forge-1.forge.test/172.20.201.1
+address=/forge-2.forge.test/172.20.202.1
+address=/forge.test/172.20.200.1
 ```
 
-**Nothing is listening on port 80** of the control-plane container by default — that is what you must provide via an ingress controller.
+dnsmasq matches more-specific entries first, so `myapp.forge-1.forge.test` hits the first rule, `argocd.forge.test` hits the catch-all third rule.
 
 ## DNS Convention
 
@@ -48,26 +56,21 @@ Examples using the default `forge.yaml`:
 
 | URL | Routes to |
 |-----|-----------|
-| `myapp.forge-1.forge.test` | ingress on `forge-1` cluster |
-| `api.forge-2.forge.test` | ingress on `forge-2` cluster |
-| `argocd.forge.test` | ArgoCD on the management cluster |
-
-No dnsmasq changes are needed — the existing wildcard `*.forge.test → 127.0.0.1` covers all subdomains automatically.
+| `myapp.forge-1.forge.test` | ingress on `forge-1` cluster (172.20.201.1) |
+| `api.forge-2.forge.test` | ingress on `forge-2` cluster (172.20.202.1) |
+| `argocd.forge.test` | ArgoCD on the management cluster (172.20.200.1) |
 
 ## What You Need in a Workload Cluster
 
-An ingress controller that binds to **hostPort 80** on the control-plane node. This is the socket that Caddy proxies to.
+An ingress controller exposed as a **LoadBalancer** service. MetalLB assigns the IP; the ingress controller receives traffic on port 80.
 
 ### Option A: ingress-nginx (recommended)
-
-This is the same pattern used by the forge management cluster for ArgoCD.
 
 ```bash
 helm install ingress-nginx ingress-nginx \
   --repo https://kubernetes.github.io/ingress-nginx \
   --namespace ingress-nginx --create-namespace \
-  --set controller.hostPort.enabled=true \
-  --set controller.service.type=ClusterIP \
+  --set controller.service.type=LoadBalancer \
   --set controller.watchIngressWithoutClass=true
 ```
 
@@ -111,7 +114,7 @@ curl http://myapp.forge-1.forge.test
 
 ### Option B: Envoy Gateway (Gateway API)
 
-If you prefer the Gateway API, deploy Envoy Gateway and configure it to bind port 80 on the host.
+If you prefer the Gateway API, deploy Envoy Gateway and configure it with a LoadBalancer service.
 
 ```bash
 helm install eg oci://docker.io/envoyproxy/gateway-helm \
@@ -119,7 +122,7 @@ helm install eg oci://docker.io/envoyproxy/gateway-helm \
   --namespace envoy-gateway-system --create-namespace
 ```
 
-Create a `GatewayClass` and `Gateway` that uses hostPort 80:
+Create a `GatewayClass` and `Gateway`:
 
 ```yaml
 apiVersion: gateway.networking.k8s.io/v1
@@ -166,38 +169,30 @@ spec:
           port: 80
 ```
 
-Note: Envoy Gateway requires additional configuration to use `hostPort` — consult the [Envoy Gateway docs](https://gateway.envoyproxy.io/docs/) for the specific `EnvoyProxy` infrastructure configuration needed to bind to the node's port 80.
-
-### Option C: Raw Envoy (DaemonSet)
-
-Deploy a minimal Envoy proxy as a `DaemonSet` with `hostNetwork: true` or `hostPort: 80`. Configure it via `xDS` or a static bootstrap config to route based on the `Host` header to your services.
-
-This approach gives maximum flexibility but requires manual Envoy configuration.
-
 ## Verifying the Routing Chain
 
 Check each layer when debugging:
 
 ```bash
-# 1. DNS resolves to 127.0.0.1
+# 1. DNS resolves to the MetalLB IP
 dig myapp.forge-1.forge.test
 
-# 2. Caddy is running
-docker ps | grep forge-gateway
+# 2. docker-mac-net-connect is running
+pgrep -f docker-mac-net-connect
 
-# 3. Caddy config has the cluster entry
-cat .forge/gateway/Caddyfile
+# 3. MetalLB IP is reachable
+curl -v http://172.20.201.1
 
-# 4. Ingress controller pod is running on the right node
-kubectl get pods -n ingress-nginx -o wide
+# 4. Ingress controller has LoadBalancer IP assigned
+kubectl get svc -n ingress-nginx
 
 # 5. End-to-end test
 curl -v http://myapp.forge-1.forge.test
 ```
 
-If `curl` returns `502 Bad Gateway`, Caddy is running but nothing is listening on port 80 in the cluster — deploy an ingress controller.
+If `curl` returns a connection error, check that docker-mac-net-connect is running and the MetalLB IP is reachable directly.
 
-If `curl` hangs or returns a connection error, check that Caddy is running (`docker ps`).
+If `curl` returns `404 Not Found`, the ingress controller is reachable but no `Ingress` rule matches — check your ingress resource.
 
 ## Related Docs
 

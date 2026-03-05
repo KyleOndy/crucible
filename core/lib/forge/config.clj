@@ -100,6 +100,35 @@
   (first (filter #(= (:registry %) registry) mirrors)))
 
 
+(defn subnet
+  "Return the Docker network subnet from config, or nil if not set."
+  [config]
+  (:subnet config))
+
+
+(defn metallb-version
+  "Return the MetalLB version string from config, or nil if not set."
+  [config]
+  (get-in config [:metallb :version]))
+
+
+(defn metallb-pool-for-cluster
+  "Return the IP pool CIDR for the given cluster name, or nil if not configured."
+  [config cluster-name]
+  (get-in config [:metallb :pools (keyword cluster-name)]))
+
+
+(defn ingress-ip-for-cluster
+  "Return the ingress IP for a cluster — first host address in its MetalLB pool.
+  E.g. '172.20.200.0/24' -> '172.20.200.1'."
+  [config cluster-name]
+  (when-let [pool (metallb-pool-for-cluster config cluster-name)]
+    (let [[base _] (str/split pool #"/" 2)
+          octets (str/split base #"\.")
+          last-octet (Integer/parseInt (last octets))]
+      (str (str/join "." (butlast octets)) "." (inc last-octet)))))
+
+
 (defn expand-kubeconfig-dir
   "Expand the kubeconfig_dir path, defaulting to ~/.kube/configs."
   [config]

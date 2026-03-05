@@ -1,3 +1,0 @@
-http://argocd.forge.test {
-  reverse_proxy {{mgmt-name}}-control-plane:80
-}

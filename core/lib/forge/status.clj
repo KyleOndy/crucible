@@ -5,8 +5,10 @@
     [lib.config :as config]
     [lib.forge.argocd :as argocd]
     [lib.forge.config :as forge-config]
+    [lib.forge.connectivity :as connectivity]
     [lib.forge.dns :as dns]
     [lib.forge.ingress :as ingress]
+    [lib.forge.metallb :as metallb]
     [lib.forge.shell :as shell]
     [lib.result :as result]))
 
@@ -115,14 +117,17 @@
         {:level :absent :category "Ingress" :message "ingress-nginx not healthy"}))))
 
 
-(defn gateway-status
-  "Check whether the forge-gateway container is running.
+(defn metallb-status
+  "Check whether MetalLB controller is healthy on a cluster.
   Returns {:level :ok/:absent :category :message}."
-  []
-  (let [res (shell/docker-inspect "forge-gateway")]
-    (if (result/success? res)
-      {:level :ok :category "Gateway" :message "forge-gateway running"}
-      {:level :absent :category "Gateway" :message "forge-gateway not found"})))
+  [kubeconfig-dir cluster]
+  (let [cluster-name (:name cluster)
+        kubeconfig (str kubeconfig-dir "/" cluster-name)]
+    (if-not (fs/exists? kubeconfig)
+      {:level :absent :category "MetalLB" :message (str cluster-name ": kubeconfig not found")}
+      (if (metallb/metallb-controller-healthy? kubeconfig)
+        {:level :ok :category "MetalLB" :message (str cluster-name ": controller healthy")}
+        {:level :absent :category "MetalLB" :message (str cluster-name ": controller not found")}))))
 
 
 (defn- info-lines
@@ -155,10 +160,12 @@
         argo-line (argocd-status kubeconfig-dir mgmt-name)
         git-line (git-server-status kubeconfig-dir mgmt-name)
         ingress-line (ingress-status kubeconfig-dir mgmt-name)
-        gateway-line (gateway-status)
-        dns-line (dns/dns-status)]
+        metallb-lines (map #(metallb-status kubeconfig-dir %) clusters)
+        connectivity-line (connectivity/connectivity-status cfg)
+        dns-line (dns/dns-status cfg)]
     (concat [net-line] mirror-lines cluster-lines kubeconfig-lines
-            [argo-line git-line ingress-line gateway-line dns-line]
+            [argo-line git-line ingress-line] metallb-lines
+            [connectivity-line dns-line]
             (info-lines cfg))))
 
 

@@ -17,7 +17,7 @@
   (let [res (config/load-and-validate)]
     (if (result/failure? res)
       (do
-        (println "Warning: could not load forge.yaml —" (get-in res [:error :message]))
+        (println "Warning: could not load forge.yaml -" (get-in res [:error :message]))
         (println "(Showing static info only)\n"))
       (let [cfg (:result res)
             kubeconfig-dir (config/expand-kubeconfig-dir cfg)
@@ -25,13 +25,12 @@
             mgmt-name (get-in cfg [:management :name])
             network (:network cfg)
             cluster-names (map :name workload-clusters)
-            caddyfile-path (str (fs/cwd) "/.forge/gateway/Caddyfile")]
+            mgmt-ip (config/ingress-ip-for-cluster cfg mgmt-name)]
 
         (println "=== Forge Architecture Info ===\n")
 
         (println "Config file:     forge.yaml")
         (println (str "Network:         " network))
-        (println (str "Caddyfile:       " caddyfile-path))
         (println "")
 
         (println "--- Clusters ---")
@@ -50,35 +49,24 @@
         (println "--- DNS Convention ---")
         (println "  <service>.<cluster>.forge.test")
         (println "")
-        (println "  Routing: dnsmasq → Caddy → ingress controller → K8s Service")
-        (println "  dnsmasq:  *.forge.test           → 127.0.0.1")
+        (println "  Routing: dnsmasq -> MetalLB IP -> ingress controller -> K8s Service")
+        (println (str "  dnsmasq:  argocd.forge.test      -> " mgmt-ip " (mgmt)"))
         (doseq [n cluster-names]
-          (println (str "  Caddy:    *." n ".forge.test → " n "-control-plane:80")))
+          (println (str "  dnsmasq:  *." n ".forge.test -> " (config/ingress-ip-for-cluster cfg n))))
         (println "")
-        (println "  NOTE: nothing listens on port 80 by default.")
-        (println "  Deploy an ingress controller with hostPort 80 to receive traffic.")
-        (println "")
-
-        (println "--- Example URLs ---")
-        (when (seq cluster-names)
-          (let [first-cluster (first cluster-names)]
-            (println (str "  http://myapp." first-cluster ".forge.test"))
-            (println (str "  http://api."   first-cluster ".forge.test"))))
-        (println (str "  http://argocd.forge.test  (management cluster)"))
+        (println "  Prerequisite: docker-mac-net-connect must be running on the Mac host.")
         (println ""))))
 
   (println "--- Key Docs ---")
-  (println "  docs/workload-dns-guide.md  — DNS routing + ingress controller setup")
-  (println "  docs/setup-guide.md         — Initial forge setup and configuration")
+  (println "  docs/workload-dns-guide.md  - DNS routing + ingress controller setup")
+  (println "  docs/setup-guide.md         - Initial forge setup and configuration")
   (println "")
 
   (println "--- Key Source Files ---")
   (let [cwd (str (fs/cwd))]
     (println (str "  " cwd "/forge.yaml"))
     (println (str "  " cwd "/core/lib/forge/config.clj"))
-    (println (str "  " cwd "/core/lib/forge/gateway.clj"))
-    (println (str "  " cwd "/core/lib/forge/orchestrator.clj"))
-    (println (str "  " cwd "/core/templates/forge/caddyfile-workload.txt"))
-    (println (str "  " cwd "/core/templates/forge/caddyfile-argocd.txt")))
+    (println (str "  " cwd "/core/lib/forge/connectivity.clj"))
+    (println (str "  " cwd "/core/lib/forge/orchestrator.clj")))
 
   {:success true :result :info-displayed})

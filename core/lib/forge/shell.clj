@@ -72,6 +72,12 @@
   (docker "network" "create" "--driver" "bridge" name))
 
 
+(defn docker-network-create-with-subnet
+  "Create a Docker bridge network with a fixed subnet. Returns result."
+  [name subnet]
+  (docker "network" "create" "--driver" "bridge" "--subnet" subnet name))
+
+
 (defn docker-network-rm
   "Remove a Docker network. Returns result."
   [name]

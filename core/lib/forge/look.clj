@@ -453,15 +453,14 @@
         bot-border (str "  " (:bl b) (repeat-str (:h b) (+ inner-width 2)) (:br b))
         wrap-line  #(str "  " (:v b) " " (pad-right % inner-width) " " (:v b))
         content    (map wrap-line (concat [header-line separator-line] data-lines))
-        all-lines  (vec (concat ["" top-border] content [bot-border]))]
+        all-lines  (vec (concat [top-border] content [bot-border]))]
     {:lines             all-lines
      :data-row-count    (count data-lines)
      :max-visible-width (+ 6 inner-width)
      :inner-width       inner-width}))
 
 
-(def ^:private shallow-threshold 3)
-(def ^:private side-by-side-gap 4)
+(def ^:private side-by-side-gap 0)
 
 
 (defn- terminal-width
@@ -576,48 +575,54 @@
     (vec (concat (butlast lines) padding [(last lines)]))))
 
 
-(defn- merge-side-by-side
-  "Merge two section blocks horizontally with a gap. Returns a seq of merged lines."
-  [left-block right-block]
-  (let [left-lines  (:lines left-block)
-        right-lines (:lines right-block)
-        target-h    (max (count left-lines) (count right-lines))
-        left-lines  (if (and (:inner-width left-block)
-                             (< (count left-lines) target-h))
-                      (pad-box-lines left-lines (:inner-width left-block) target-h)
-                      left-lines)
-        right-lines (if (and (:inner-width right-block)
-                             (< (count right-lines) target-h))
-                      (pad-box-lines right-lines (:inner-width right-block) target-h)
-                      right-lines)
-        left-width  (:max-visible-width left-block)
-        gap         (str/join (repeat side-by-side-gap " "))]
+(defn- merge-row
+  "Merge a seq of blocks horizontally with gaps. Returns a seq of merged lines."
+  [blocks]
+  (let [target-h (apply max (map #(count (:lines %)) blocks))
+        padded   (mapv (fn [block]
+                         (let [lines (:lines block)
+                               iw    (:inner-width block)]
+                           (if (and iw (< (count lines) target-h))
+                             (pad-box-lines lines iw target-h)
+                             lines)))
+                       blocks)
+        widths   (mapv :max-visible-width blocks)
+        gap      (str/join (repeat side-by-side-gap " "))
+        n        (count blocks)]
     (map (fn [i]
-           (str (pad-right (nth left-lines i "") left-width)
-                gap
-                (nth right-lines i "")))
+           (str/join gap
+                     (map-indexed (fn [j block-lines]
+                                    (let [line (nth block-lines i "")]
+                                      (if (< j (dec n))
+                                        (pad-right line (nth widths j))
+                                        line)))
+                                  padded)))
          (range target-h))))
 
 
 (defn- group-and-layout
-  "Greedy linear pass: pair consecutive shallow sections side-by-side when they fit.
+  "Greedy linear pass: fill each row with as many sections as fit width-wise.
   Returns a seq of line seqs."
   [term-width blocks]
   (loop [remaining blocks
          result    []]
     (if (empty? remaining)
       result
-      (let [curr (first remaining)
-            nxt  (second remaining)]
-        (if (and (<= (:data-row-count curr) shallow-threshold)
-                 nxt
-                 (<= (:data-row-count nxt) shallow-threshold)
-                 (<= (+ (:max-visible-width curr) side-by-side-gap (:max-visible-width nxt))
-                     term-width))
-          (recur (drop 2 remaining)
-                 (conj result (merge-side-by-side curr nxt)))
-          (recur (rest remaining)
-                 (conj result (:lines curr))))))))
+      (let [[row rest-blocks]
+            (loop [row      [(first remaining)]
+                   rest-blk (rest remaining)]
+              (let [next-blk  (first rest-blk)
+                    row-width (+ (reduce + (map :max-visible-width row))
+                                 (* side-by-side-gap (dec (count row))))]
+                (if (and next-blk
+                         (<= (+ row-width side-by-side-gap (:max-visible-width next-blk))
+                             term-width))
+                  (recur (conj row next-blk) (rest rest-blk))
+                  [row rest-blk])))
+            merged (if (= 1 (count row))
+                     (:lines (first row))
+                     (merge-row row))]
+        (recur rest-blocks (conj result merged))))))
 
 
 (defn- render-cluster

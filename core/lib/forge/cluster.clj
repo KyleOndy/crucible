@@ -118,7 +118,8 @@
           (let [write-failures (for [mirror mirrors
                                      node nodes
                                      :let [registry (:registry mirror)
-                                           upstream (:upstream mirror)
+                                           upstream (or (:upstream mirror)
+                                                        (str "https://" (:registry mirror)))
                                            cname (forge-config/mirror-container-name mirror)
                                            hosts-toml (tmpl/render "hosts.toml" {:upstream upstream
                                                                                  :container-name cname})
