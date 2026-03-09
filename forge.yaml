@@ -6,10 +6,6 @@ metallb:
   pools:
     forge-mgmt: "172.20.200.0/24"
     forge-1: "172.20.201.0/24"
-    forge-2: "172.20.202.0/24"
-
-pre_push:
-  - modular/max-openai-api:nightly
 
 mirrors:
   - name: dockerio
@@ -30,8 +26,6 @@ mirrors:
 
 management:
   name: forge-mgmt
-  argocd:
-    version: "9.4.7"
   nodes:
     - role: control-plane
 
@@ -39,10 +33,6 @@ kubeconfig_dir: ~/.kube/configs
 
 clusters:
   - name: forge-1
-    nodes:
-      - role: control-plane
-      - role: worker
-  - name: forge-2
     nodes:
       - role: control-plane
       - role: worker

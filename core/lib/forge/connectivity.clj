@@ -1,6 +1,7 @@
 (ns lib.forge.connectivity
   "Check docker-mac-net-connect and MetalLB IP reachability."
   (:require
+    [clojure.string :as str]
     [lib.forge.config :as forge-config]
     [lib.forge.shell :as shell]
     [lib.result :as result]))
@@ -10,6 +11,17 @@
   "Returns true if the docker-mac-net-connect process is running."
   []
   (result/success? (shell/run-cmd "pgrep" "-f" "docker-mac-net-connect")))
+
+
+(defn- subnet-routed-via-utun?
+  "Returns true if the given subnet prefix has a route via a utun interface.
+  subnet-prefix e.g. \"172.20\""
+  [subnet-prefix]
+  (let [res (shell/run-cmd "netstat" "-rn" "-f" "inet")]
+    (when (result/success? res)
+      (some #(and (re-find (re-pattern (str "^" subnet-prefix)) %)
+                  (re-find #"utun" %))
+            (str/split-lines (:stdout (:result res)))))))
 
 
 (defn- tcp-reachable?
@@ -25,6 +37,37 @@
       false)))
 
 
+(defn- wait-tcp-reachable
+  "Poll tcp-reachable? every interval-ms, up to max-attempts times."
+  [host port timeout-ms interval-ms max-attempts]
+  (loop [remaining max-attempts]
+    (cond
+      (tcp-reachable? host port timeout-ms) true
+      (zero? remaining) false
+      :else (do (Thread/sleep interval-ms)
+                (recur (dec remaining))))))
+
+
+(defn check-docker-mac-net-connect
+  "Check that docker-mac-net-connect is running and has routed the forge network subnet.
+  Returns result/failure if not running, result/success with :warnings if route is missing,
+  result/success if all good. No-ops if subnet is nil."
+  [subnet]
+  (if-not (docker-mac-net-connect-running?)
+    (result/failure :connectivity-missing
+                    "docker-mac-net-connect not running — install and start it"
+                    {:hint "brew install chipmk/tap/docker-mac-net-connect && sudo brew services start chipmk/tap/docker-mac-net-connect"})
+    (if-not subnet
+      (result/success {:action :no-subnet})
+      (let [octets (clojure.string/split (first (clojure.string/split subnet #"/")) #"\.")
+            prefix (str (first octets) "\\." (second octets))]
+        (if (subnet-routed-via-utun? prefix)
+          (result/success {:action :routed})
+          (result/success {:action :route-missing
+                           :warnings [(str "docker-mac-net-connect has no route for " subnet
+                                           " — run: sudo brew services restart chipmk/tap/docker-mac-net-connect")]}))))))
+
+
 (defn check-connectivity
   "Check docker-mac-net-connect is running and mgmt ingress IP is reachable.
   Only checks the management cluster — workload ingress controllers are user-deployed.
@@ -36,8 +79,9 @@
                     {:hint "brew install chipmk/tap/docker-mac-net-connect && sudo brew services start chipmk/tap/docker-mac-net-connect"})
     (let [mgmt-name (get-in cfg [:management :name])
           mgmt-ip (forge-config/ingress-ip-for-cluster cfg mgmt-name)]
-      (if (and mgmt-ip (tcp-reachable? mgmt-ip 80 2000))
-        (result/success {:action :connectivity-ok})
+      (if (and mgmt-ip (wait-tcp-reachable mgmt-ip 80 2000 5000 6))
+        (do (println (str "  " mgmt-name " -> " mgmt-ip ":80 reachable"))
+            (result/success {:action :connectivity-ok}))
         (result/success {:action :connectivity-partial
                          :warnings [(str "Mgmt ingress not yet reachable: " mgmt-name " -> " mgmt-ip ":80")]})))))
 
@@ -53,6 +97,6 @@
           mgmt-ip (forge-config/ingress-ip-for-cluster cfg mgmt-name)]
       (if (and mgmt-ip (tcp-reachable? mgmt-ip 80 2000))
         {:level :ok :category "Connectivity"
-         :message (str "docker-mac-net-connect running; argocd.forge.test -> " mgmt-ip)}
+         :message (str "docker-mac-net-connect running; *.forge.test -> " mgmt-ip)}
         {:level :absent :category "Connectivity"
          :message (str "docker-mac-net-connect running; " mgmt-ip ":80 not yet reachable")}))))

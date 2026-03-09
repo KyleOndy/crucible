@@ -1,10 +1,13 @@
 (ns lib.forge.look
   "Kubernetes resource dashboard for forge clusters"
   (:require
+    [babashka.fs :as fs]
     [cheshire.core :as json]
     [clojure.string :as str]
     [lib.config :as config]
     [lib.forge.config :as forge-config]
+    [lib.forge.discovery :as discovery]
+    [lib.forge.mirror-stats :as mirror-stats]
     [lib.forge.shell :as shell]
     [lib.result :as result]))
 
@@ -646,23 +649,61 @@
       (concat [heading] sections [""]))))
 
 
+;; --- Mirror section ---
+
+(defn- mirror-row
+  [{:keys [name status repos syncing? upstream]}]
+  [(str name)
+   (cond
+     (= "running" status) (config/green status)
+     (= "absent" status)  (config/red status)
+     :else                status)
+   (if repos (str repos) "—")
+   (cond
+     (nil? upstream) "—"
+     syncing?        (config/yellow "active")
+     :else           "idle")])
+
+
+(defn- render-mirrors-section
+  "Render mirror stats as a boxed table only when at least one mirror is actively syncing.
+  Returns seq of lines or nil."
+  [stats]
+  (let [active (remove nil? stats)]
+    (when (some :syncing? active)
+      (let [rows   (map mirror-row active)
+            header ["NAME" "STATUS" "REPOS" "SYNCING"]
+            table  (render-table header rows)]
+        (when table
+          (:lines (wrap-in-box "MIRRORS" table)))))))
+
+
 ;; --- Top-level entry point ---
 
 (defn look-command
   "Print a Kubernetes resource dashboard for forge clusters.
-  show-all? true includes management cluster and system namespaces."
-  [show-all?]
-  (let [cfg-result (forge-config/load-and-validate)]
-    (if (result/failure? cfg-result)
-      (do
-        (println (config/red (str "Error: " (get-in cfg-result [:error :message]))))
-        cfg-result)
-      (let [cfg           (:result cfg-result)
-            all-clusters  (forge-config/all-clusters cfg)
-            clusters      (if show-all? all-clusters (remove :management? all-clusters))
-            kubeconfig-dir (forge-config/expand-kubeconfig-dir cfg)
-            cluster-data  (fetch-all-clusters clusters kubeconfig-dir show-all?)]
-        (doseq [{:keys [name]} clusters]
-          (doseq [line (render-cluster name (get cluster-data name {}))]
-            (println line)))
-        (result/success {:clusters (mapv :name clusters)})))))
+  Discovers clusters via kind rather than requiring a valid config file.
+  Config is consulted best-effort for kubeconfig directory and mirrors.
+  show-all? true includes system namespaces."
+  ([show-all?] (look-command show-all? nil))
+  ([show-all? config-path]
+   (let [cfg-result     (forge-config/load-and-validate config-path)
+         kubeconfig-dir (if (result/success? cfg-result)
+                          (forge-config/expand-kubeconfig-dir (:result cfg-result))
+                          (str (fs/expand-home forge-config/default-kubeconfig-dir)))
+         mirrors        (when (result/success? cfg-result)
+                          (:mirrors (:result cfg-result)))
+         cluster-names  (discovery/discover-clusters)
+         clusters       (map (fn [n] {:name n}) cluster-names)]
+     (if (empty? clusters)
+       (do (println "No forge clusters found.")
+           (result/success {:clusters []}))
+       (let [mirror-future (future (mirror-stats/fetch-mirror-stats mirrors))
+             cluster-data  (fetch-all-clusters clusters kubeconfig-dir show-all?)
+             mirror-data   (try @mirror-future (catch Exception _ []))]
+         (doseq [line (render-mirrors-section mirror-data)]
+           (println line))
+         (doseq [{:keys [name]} clusters]
+           (doseq [line (render-cluster name (get cluster-data name {}))]
+             (println line)))
+         (result/success {:clusters cluster-names}))))))

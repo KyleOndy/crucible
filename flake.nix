@@ -62,7 +62,7 @@
             if [ ! -f .nrepl-port ]; then
               echo "direnv: Starting Clojure nREPL server for MCP..."
               mkdir -p logs
-              nohup clojure -M:nrepl > logs/clj-nrepl.log 2>&1 &
+              nohup clojure -M:nrepl > logs/clj-nrepl.log 2>&1 < /dev/null &
               disown
             fi
           '';

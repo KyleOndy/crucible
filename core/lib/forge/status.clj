@@ -3,7 +3,6 @@
   (:require
     [babashka.fs :as fs]
     [lib.config :as config]
-    [lib.forge.argocd :as argocd]
     [lib.forge.config :as forge-config]
     [lib.forge.connectivity :as connectivity]
     [lib.forge.dns :as dns]
@@ -79,34 +78,8 @@
     {:level :absent :category "Cluster" :message (str cluster-name " not found")}))
 
 
-(defn argocd-status
-  "Check ArgoCD installation status on the management cluster.
-  Returns {:level :ok/:absent :category :message}."
-  [kubeconfig-dir mgmt-name]
-  (let [kubeconfig (str kubeconfig-dir "/" mgmt-name)]
-    (if-not (fs/exists? kubeconfig)
-      {:level :absent :category "ArgoCD" :message "kubeconfig not found"}
-      (if (argocd/argocd-installed? kubeconfig)
-        {:level :ok :category "ArgoCD" :message "installed on forge-mgmt"}
-        {:level :absent :category "ArgoCD" :message "not installed"}))))
-
-
-(defn git-server-status
-  "Check whether the forge-git deployment is running in the mgmt cluster.
-  Returns {:level :ok/:absent :category :message}."
-  [kubeconfig-dir mgmt-name]
-  (let [kubeconfig (str kubeconfig-dir "/" mgmt-name)]
-    (if-not (fs/exists? kubeconfig)
-      {:level :absent :category "GitServer" :message "kubeconfig not found"}
-      (let [res (shell/run-cmd "kubectl" "get" "deployment/forge-git"
-                               "-n" "argocd" "--kubeconfig" kubeconfig)]
-        (if (result/success? res)
-          {:level :ok :category "GitServer" :message "forge-git running in mgmt"}
-          {:level :absent :category "GitServer" :message "forge-git not found"})))))
-
-
 (defn ingress-status
-  "Check whether ingress-nginx ArgoCD Application is Healthy.
+  "Check whether ingress-nginx-controller deployment exists.
   Returns {:level :ok/:absent :category :message}."
   [kubeconfig-dir mgmt-name]
   (let [kubeconfig (str kubeconfig-dir "/" mgmt-name)]
@@ -131,7 +104,7 @@
 
 
 (defn- info-lines
-  "Return info lines with kubeconfig paths and ArgoCD URL."
+  "Return info lines with kubeconfig paths."
   [cfg]
   (let [clusters (forge-config/all-clusters cfg)
         kubeconfig-dir (forge-config/expand-kubeconfig-dir cfg)
@@ -140,8 +113,7 @@
                                  :category "Kubeconfig"
                                  :message (str (:name cluster) " → " kubeconfig-dir "/" (:name cluster))})
                               clusters)]
-    (conj (vec kubeconfig-infos)
-          {:level :info :category "ArgoCD" :message "http://argocd.forge.test"})))
+    (vec kubeconfig-infos)))
 
 
 (defn all-status
@@ -157,14 +129,12 @@
         mirror-lines (map mirror-status mirrors)
         cluster-lines (map #(cluster-status (:name %)) clusters)
         kubeconfig-lines (map #(kubeconfig-status kubeconfig-dir (:name %)) clusters)
-        argo-line (argocd-status kubeconfig-dir mgmt-name)
-        git-line (git-server-status kubeconfig-dir mgmt-name)
         ingress-line (ingress-status kubeconfig-dir mgmt-name)
         metallb-lines (map #(metallb-status kubeconfig-dir %) clusters)
         connectivity-line (connectivity/connectivity-status cfg)
         dns-line (dns/dns-status cfg)]
     (concat [net-line] mirror-lines cluster-lines kubeconfig-lines
-            [argo-line git-line ingress-line] metallb-lines
+            [ingress-line] metallb-lines
             [connectivity-line dns-line]
             (info-lines cfg))))
 
@@ -173,14 +143,15 @@
 
 (defn status-command
   "Load config and print status for all forge resources."
-  []
-  (let [cfg-result (forge-config/load-and-validate)]
-    (if (result/failure? cfg-result)
-      (do
-        (print-status :error "Config" (get-in cfg-result [:error :message]))
-        cfg-result)
-      (let [cfg (:result cfg-result)
-            statuses (all-status cfg)]
-        (doseq [{:keys [level category message]} statuses]
-          (print-status level category message))
-        (result/success {:statuses statuses})))))
+  ([] (status-command nil))
+  ([config-path]
+   (let [cfg-result (forge-config/load-and-validate config-path)]
+     (if (result/failure? cfg-result)
+       (do
+         (print-status :error "Config" (get-in cfg-result [:error :message]))
+         cfg-result)
+       (let [cfg (:result cfg-result)
+             statuses (all-status cfg)]
+         (doseq [{:keys [level category message]} statuses]
+           (print-status level category message))
+         (result/success {:statuses statuses}))))))

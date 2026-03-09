@@ -1,11 +1,12 @@
 (ns lib.forge.orchestrator
   "Sequenced up/down/nuke operations for forge"
   (:require
+    [babashka.fs :as fs]
     [lib.config :as config]
-    [lib.forge.argocd :as argocd]
     [lib.forge.cluster :as cluster]
     [lib.forge.config :as forge-config]
     [lib.forge.connectivity :as connectivity]
+    [lib.forge.discovery :as discovery]
     [lib.forge.dns :as dns]
     [lib.forge.ingress :as ingress]
     [lib.forge.kubeconfig :as kubeconfig]
@@ -52,10 +53,43 @@
                  (into all-warnings (get-in res [:result :warnings] []))))))))
 
 
+(defn- run-parallel
+  "Execute [[label thunk] ...] pairs concurrently via futures.
+  Prints each label as tasks start. Waits for ALL to complete before returning.
+  Returns first failure encountered or success if all succeed."
+  [steps]
+  (let [labeled-futures (mapv (fn [[label thunk]]
+                                (println (str "\n" (step-prefix) " " label))
+                                [label (future (thunk))])
+                              steps)
+        results (mapv (fn [[label f]] [label @f]) labeled-futures)
+        failures (filter (fn [[_ r]] (result/failure? r)) results)]
+    (if (seq failures)
+      (do
+        (doseq [[label _] failures]
+          (when (config/terminal-supports-color?)
+            (println (config/red (str "  Failed: " label)))))
+        (second (first failures)))
+      (result/success {:action :all-parallel-ok}))))
+
+
+(defn- run-phases
+  "Execute a sequence of phase thunks sequentially, stopping on first failure.
+  Each thunk takes no arguments and returns a result."
+  [phase-thunks]
+  (reduce (fn [_ thunk]
+            (let [r (thunk)]
+              (if (result/failure? r)
+                (reduced r)
+                r)))
+          nil
+          phase-thunks))
+
+
 (defn- load-cfg
   "Load and validate config, returning [cfg nil] or [nil error-result]."
-  []
-  (let [res (forge-config/load-and-validate)]
+  [config-path]
+  (let [res (forge-config/load-and-validate config-path)]
     (if (result/failure? res)
       (do
         (println (str "Config error: " (get-in res [:error :message])))
@@ -63,117 +97,123 @@
       [(:result res) nil])))
 
 
-(defn up
-  "Converge forge to desired state:
-  network → mirrors → clusters → kubeconfigs
-  → ArgoCD + git-server (parallel) → app-of-apps → wait-for-ingress → connectivity check.
+(defn- metallb-pipeline-for-cluster
+  "Run the full MetalLB setup pipeline for a single cluster sequentially:
+  install → wait → CRDs → configure → smoke (workload clusters only).
+  Returns result/success or result/failure."
+  [cluster cfg kubeconfig-dir]
+  (let [cluster-name (:name cluster)
+        kubeconfig (str kubeconfig-dir "/" cluster-name)
+        pool (forge-config/metallb-pool-for-cluster cfg cluster-name)
+        workload? (not (:management? cluster))]
+    (run-steps
+      (cond-> [[(str "[" cluster-name "] Apply MetalLB manifest")
+                #(metallb/install-metallb-on-workload kubeconfig)]
+               [(str "[" cluster-name "] Wait for controller")
+                #(metallb/wait-for-metallb kubeconfig)]
+               [(str "[" cluster-name "] Wait for CRDs")
+                #(metallb/wait-for-metallb-crds kubeconfig)]
+               [(str "[" cluster-name "] Configure MetalLB pools")
+                #(if pool
+                   (metallb/configure-metallb pool kubeconfig)
+                   (result/success {:action :no-pool}))]]
+        workload?
+        (conj [(str "[" cluster-name "] Smoke test MetalLB")
+               #(if pool
+                  (metallb/smoke-test-metallb kubeconfig pool)
+                  (do (println (str "  [" cluster-name "] No pool configured, skipping"))
+                      (result/success {:action :no-pool})))])))))
+
+
+(defn up-from-config
+  "Converge forge to desired state from a pre-loaded config map.
+  Allows callers to override config values (e.g. kubeconfig_dir for ralph).
   Idempotent. Returns result/success or result/failure."
-  []
-  (let [[cfg err] (load-cfg)]
-    (or err
-        (let [network-name (:network cfg)
-              mirrors-cfg (or (:mirrors cfg) [])
-              clusters (forge-config/all-clusters cfg)
-              kubeconfig-dir (forge-config/expand-kubeconfig-dir cfg)
-              mgmt-name (get-in cfg [:management :name])
-              mgmt-kubeconfig (str kubeconfig-dir "/" mgmt-name)
-              argocd-cfg (get-in cfg [:management :argocd])]
-          (run-steps
-            [["Checking DNS" #(let [{:keys [level] :as s} (dns/dns-status cfg)]
-                                (if (not= :ok level)
-                                  (result/success {:dns-status s :warnings [(str (:message s))]})
-                                  (result/success {:dns-status s})))]
-             ["Ensuring network" #(network/ensure-network network-name (forge-config/subnet cfg))]
-             ["Ensuring mirrors" #(mirrors/ensure-all-mirrors mirrors-cfg network-name)]
-             ["Pre-pushing cached images" #(pre-push/pre-push-images (or (:pre_push cfg) []) mirrors-cfg)]
-             ["Ensuring clusters" #(cluster/ensure-all-clusters clusters network-name mirrors-cfg)]
-             ["Exporting kubeconfigs" #(kubeconfig/export-all-kubeconfigs clusters kubeconfig-dir)]
-             ["Installing ArgoCD + git server" #(let [argocd-f (future (argocd/ensure-argocd argocd-cfg mgmt-kubeconfig))
-                                                      git-f    (future (argocd/ensure-git-server mgmt-name mgmt-kubeconfig mirrors-cfg))
-                                                      argocd-r @argocd-f
-                                                      git-r    @git-f]
-                                                  (or (when (result/failure? argocd-r) argocd-r)
-                                                      (when (result/failure? git-r) git-r)
-                                                      (result/success {:action :bootstrap-ok})))]
-             ["Applying app-of-apps" #(argocd/ensure-app-of-apps mgmt-kubeconfig)]
-             ["Installing MetalLB on all clusters"
-              #(let [results (map (fn [cluster]
-                                    (let [kubeconfig (str kubeconfig-dir "/" (:name cluster))]
-                                      (println (str "  [" (:name cluster) "] Applying MetalLB manifest"))
-                                      (metallb/install-metallb-on-workload kubeconfig)))
-                                  clusters)]
-                 (or (first (filter result/failure? results))
-                     (result/success {:action :metallb-install-ok})))]
-             ["Waiting for MetalLB on all clusters"
-              #(let [results (map (fn [cluster]
-                                    (let [kubeconfig (str kubeconfig-dir "/" (:name cluster))]
-                                      (println (str "  [" (:name cluster) "] Waiting for controller"))
-                                      (metallb/wait-for-metallb kubeconfig)))
-                                  clusters)]
-                 (or (first (filter result/failure? results))
-                     (result/success {:action :metallb-wait-ok})))]
-             ["Waiting for MetalLB CRDs on all clusters"
-              #(let [results (map (fn [cluster]
-                                    (let [kubeconfig (str kubeconfig-dir "/" (:name cluster))]
-                                      (println (str "  [" (:name cluster) "] Waiting for CRDs"))
-                                      (metallb/wait-for-metallb-crds kubeconfig)))
-                                  clusters)]
-                 (or (first (filter result/failure? results))
-                     (result/success {:action :metallb-crds-ok})))]
-             ["Configuring MetalLB pools on all clusters"
-              #(let [results (map (fn [cluster]
-                                    (let [kubeconfig (str kubeconfig-dir "/" (:name cluster))
-                                          pool (forge-config/metallb-pool-for-cluster cfg (:name cluster))]
-                                      (if pool
-                                        (metallb/configure-metallb pool kubeconfig)
-                                        (result/success {:action :no-pool}))))
-                                  clusters)]
-                 (or (first (filter result/failure? results))
-                     (result/success {:action :metallb-configure-ok})))]
-             ["Smoke testing MetalLB on workload clusters"
-              #(let [workload-clusters (remove :management? clusters)
-                     results (map (fn [cluster]
-                                    (let [kubeconfig (str kubeconfig-dir "/" (:name cluster))
-                                          pool (forge-config/metallb-pool-for-cluster cfg (:name cluster))]
-                                      (println (str "  [" (:name cluster) "] Running smoke test"))
-                                      (if pool
-                                        (metallb/smoke-test-metallb kubeconfig pool)
-                                        (do (println (str "  [" (:name cluster) "] No pool configured, skipping"))
-                                            (result/success {:action :no-pool})))))
-                                  workload-clusters)]
-                 (or (first (filter result/failure? results))
-                     (result/success {:action :metallb-smoke-ok})))]
-             ["Waiting for ingress-nginx" #(ingress/wait-for-ingress mgmt-kubeconfig)]
-             ["Checking connectivity" #(connectivity/check-connectivity cfg)]])))))
+  [cfg]
+  (let [network-name (:network cfg)
+        mirrors-cfg (or (:mirrors cfg) [])
+        clusters (forge-config/all-clusters cfg)
+        kubeconfig-dir (forge-config/expand-kubeconfig-dir cfg)
+        mgmt-name (get-in cfg [:management :name])
+        mgmt-kubeconfig (str kubeconfig-dir "/" mgmt-name)]
+    (run-phases
+      [;; Phase 1: DNS + Network
+       (fn []
+         (run-steps
+           [["Checking DNS" #(let [{:keys [level] :as s} (dns/dns-status cfg)]
+                               (if (not= :ok level)
+                                 (result/success {:dns-status s :warnings [(str (:message s))]})
+                                 (result/success {:dns-status s})))]
+            ["Ensuring network" #(network/ensure-network network-name (forge-config/subnet cfg))]
+            ["Checking docker-mac-net-connect" #(connectivity/check-docker-mac-net-connect (forge-config/subnet cfg))]]))
+       ;; Phase 2: Mirrors
+       (fn [] (run-steps [["Ensuring mirrors" #(mirrors/ensure-all-mirrors mirrors-cfg network-name)]]))
+       ;; Phase 3: Pre-push and cluster creation concurrently (both depend only on mirrors)
+       (fn []
+         (run-parallel
+           [["Pre-pushing cached images" #(pre-push/pre-push-images (or (:pre_push cfg) []) mirrors-cfg)]
+            ["Ensuring clusters" #(cluster/ensure-all-clusters clusters network-name mirrors-cfg kubeconfig-dir)]]))
+       ;; Phase 4: Per-cluster MetalLB pipelines + ingress apply, all concurrent
+       (fn []
+         (run-parallel
+           (into (mapv (fn [cluster]
+                         [(str "MetalLB pipeline [" (:name cluster) "]")
+                          (fn [] (metallb-pipeline-for-cluster cluster cfg kubeconfig-dir))])
+                       clusters)
+                 [["Applying ingress-nginx" #(ingress/apply-ingress cfg mgmt-kubeconfig)]])))
+       ;; Phase 4b: Wait for ingress-nginx deployment + LB IP + TCP (after MetalLB is configured)
+       (fn [] (run-steps [["Waiting for ingress readiness" #(ingress/wait-for-ingress-ready mgmt-kubeconfig)]]))
+       ;; Phase 5: Connectivity check
+       (fn [] (run-steps [["Checking connectivity" #(connectivity/check-connectivity cfg)]]))])))
+
+
+(defn up
+  "Converge forge to desired state. Loads config from path, then delegates to up-from-config.
+  Idempotent. Returns result/success or result/failure."
+  [config-path]
+  (let [[cfg err] (load-cfg config-path)]
+    (or err (up-from-config cfg))))
+
+
+(defn- try-load-kubeconfig-dir
+  "Try to read kubeconfig_dir from config file. Falls back to default-kubeconfig-dir."
+  [config-path]
+  (let [res (forge-config/load-config (forge-config/resolve-config-path config-path))]
+    (if (result/success? res)
+      (forge-config/expand-kubeconfig-dir (:result res))
+      (do
+        (println (str "Could not load config for kubeconfig dir, using default: "
+                      forge-config/default-kubeconfig-dir))
+        (str (fs/expand-home forge-config/default-kubeconfig-dir))))))
 
 
 (defn down
-  "Delete clusters; stop mirror containers but preserve their data volumes.
+  "Discover and delete all forge-owned clusters; stop mirror containers but preserve data volumes.
+  Config is consulted best-effort for kubeconfig directory only.
   Returns result/success or result/failure."
-  []
-  (let [[cfg err] (load-cfg)]
-    (or err
-        (let [clusters (forge-config/all-clusters cfg)
-              mirrors-cfg (or (:mirrors cfg) [])
-              kubeconfig-dir (forge-config/expand-kubeconfig-dir cfg)]
-          (run-steps
-            [["Deleting clusters" #(cluster/delete-all-clusters clusters)]
-             ["Deleting kubeconfigs" #(kubeconfig/delete-all-kubeconfigs clusters kubeconfig-dir)]
-             ["Stopping mirrors" #(mirrors/stop-all-mirrors mirrors-cfg)]])))))
+  [config-path]
+  (let [cluster-names  (discovery/discover-clusters)
+        mirror-names   (discovery/discover-mirror-containers)
+        kubeconfig-dir (try-load-kubeconfig-dir config-path)]
+    (run-steps
+      [["Deleting clusters"    #(cluster/delete-all-clusters cluster-names)]
+       ["Deleting kubeconfigs" #(kubeconfig/delete-all-kubeconfigs cluster-names kubeconfig-dir)]
+       ["Stopping mirrors"     #(mirrors/stop-all-mirrors-by-name mirror-names)]])))
 
 
 (defn nuke
-  "Delete everything: clusters → kubeconfigs → mirrors → network.
+  "Discover and delete all forge-owned resources: clusters, kubeconfigs, mirrors, volumes, network.
+  Config is consulted best-effort for kubeconfig directory only.
   Returns result/success or result/failure."
-  []
-  (let [[cfg err] (load-cfg)]
-    (or err
-        (let [network-name (:network cfg)
-              mirrors-cfg (or (:mirrors cfg) [])
-              clusters (forge-config/all-clusters cfg)
-              kubeconfig-dir (forge-config/expand-kubeconfig-dir cfg)]
-          (run-steps
-            [["Deleting clusters" #(cluster/delete-all-clusters clusters)]
-             ["Deleting kubeconfigs" #(kubeconfig/delete-all-kubeconfigs clusters kubeconfig-dir)]
-             ["Deleting mirrors" #(mirrors/delete-all-mirrors mirrors-cfg)]
-             ["Deleting network" #(network/delete-network network-name)]])))))
+  [config-path]
+  (let [cluster-names  (discovery/discover-clusters)
+        mirror-names   (discovery/discover-mirror-containers)
+        volume-names   (discovery/discover-mirror-volumes)
+        network-name   (discovery/discover-network)
+        kubeconfig-dir (try-load-kubeconfig-dir config-path)]
+    (run-steps
+      (cond-> [["Deleting clusters"    #(cluster/delete-all-clusters cluster-names)]
+               ["Deleting kubeconfigs" #(kubeconfig/delete-all-kubeconfigs cluster-names kubeconfig-dir)]
+               ["Deleting mirrors"     #(mirrors/delete-all-mirrors-by-name mirror-names volume-names)]]
+        network-name
+        (conj ["Deleting network" #(network/delete-network network-name)])))))

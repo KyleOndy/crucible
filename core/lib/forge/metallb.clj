@@ -15,7 +15,7 @@
   "Apply the vendored MetalLB native manifest on a workload cluster.
   Returns result/success or result/failure."
   [kubeconfig]
-  (println (str "  Applying MetalLB native manifest"))
+  (println "  Applying MetalLB native manifest")
   (shell/kubectl-apply workload-manifest kubeconfig))
 
 

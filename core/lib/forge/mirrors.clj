@@ -132,18 +132,20 @@
 
 
 (defn ensure-all-mirrors
-  "Ensure all mirrors from config are running.
-  Stops on first failure.
+  "Ensure all mirrors from config are running in parallel.
+  Waits for all to complete before reporting failure.
   Returns result/success or result/failure."
   [mirrors network-name]
-  (loop [remaining mirrors]
-    (if (empty? remaining)
-      (result/success {:action :all-mirrors-ok})
-      (let [mirror (first remaining)
-            res (ensure-mirror mirror network-name)]
-        (if (result/failure? res)
-          res
-          (recur (rest remaining)))))))
+  (if (empty? mirrors)
+    (result/success {:action :all-mirrors-ok})
+    (let [futures (mapv (fn [mirror]
+                          [mirror (future (ensure-mirror mirror network-name))])
+                        mirrors)
+          results (mapv (fn [[mirror f]] [mirror @f]) futures)
+          failures (filter (fn [[_ r]] (result/failure? r)) results)]
+      (if (seq failures)
+        (second (first failures))
+        (result/success {:action :all-mirrors-ok})))))
 
 
 (defn stop-mirror
@@ -221,6 +223,83 @@
       (result/success {:action :all-mirrors-deleted})
       (let [mirror (first remaining)
             res (delete-mirror mirror)]
+        (if (result/failure? res)
+          res
+          (recur (rest remaining)))))))
+
+
+(defn stop-mirror-by-name
+  "Remove a mirror container by container name string, preserving its data volume.
+  Idempotent — skips if absent.
+  Returns result/success or result/failure."
+  [container-name]
+  (if-not (container-running? container-name)
+    (do
+      (println (str "Mirror " container-name " not found, skipping"))
+      (result/success {:action :already-absent :name container-name}))
+    (let [rm-res (shell/docker-rm container-name)]
+      (if (result/failure? rm-res)
+        (do
+          (println (str "Failed to remove container " container-name))
+          rm-res)
+        (do
+          (println (str "Stopped mirror " container-name " (volume preserved)"))
+          (result/success {:action :stopped :name container-name}))))))
+
+
+(defn stop-all-mirrors-by-name
+  "Remove all mirror containers given as a seq of container name strings.
+  Stops on first failure.
+  Returns result/success or result/failure."
+  [container-names]
+  (loop [remaining container-names]
+    (if (empty? remaining)
+      (result/success {:action :all-mirrors-stopped})
+      (let [res (stop-mirror-by-name (first remaining))]
+        (if (result/failure? res)
+          res
+          (recur (rest remaining)))))))
+
+
+(defn delete-mirror-by-name
+  "Stop and remove a mirror container and its volume by name strings.
+  Also removes config dir if it can be derived from the container name.
+  Idempotent — skips container removal if absent but still attempts volume removal.
+  Returns result/success or result/failure."
+  [container-name volume-name]
+  (let [rm-res (if (container-running? container-name)
+                 (shell/docker-rm container-name)
+                 (result/success {:action :already-absent :name container-name}))]
+    (if (result/failure? rm-res)
+      (do
+        (println (str "Failed to remove container " container-name))
+        rm-res)
+      (let [vol-res (shell/docker-volume-rm volume-name)]
+        (if (result/failure? vol-res)
+          (let [stderr (get-in vol-res [:error :context :stderr] "")]
+            (if (str/includes? stderr "No such volume")
+              (do
+                (println (str "Volume " volume-name " not found, skipping"))
+                (result/success {:action :volume-absent :name volume-name}))
+              (do
+                (println (str "Failed to remove volume " volume-name ": "
+                              (get-in vol-res [:error :message])))
+                vol-res)))
+          (do
+            (println (str "Deleted mirror " container-name " and volume " volume-name))
+            (result/success {:action :deleted :name container-name})))))))
+
+
+(defn delete-all-mirrors-by-name
+  "Delete all mirrors given as parallel seqs of container-names and volume-names.
+  Stops on first failure.
+  Returns result/success or result/failure."
+  [container-names volume-names]
+  (loop [remaining (map vector container-names volume-names)]
+    (if (empty? remaining)
+      (result/success {:action :all-mirrors-deleted})
+      (let [[cname vname] (first remaining)
+            res (delete-mirror-by-name cname vname)]
         (if (result/failure? res)
           res
           (recur (rest remaining)))))))

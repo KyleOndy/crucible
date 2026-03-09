@@ -35,7 +35,7 @@
     :else
     (let [mgmt-name (get-in cfg [:management :name])
           expected-ip (forge-config/ingress-ip-for-cluster cfg mgmt-name)]
-      (if (and expected-ip (resolves-to? "argocd.forge.test" expected-ip))
-        {:level :ok :category "DNS" :message (str "argocd.forge.test → " expected-ip)}
+      (if (and expected-ip (resolves-to? "forge.test" expected-ip))
+        {:level :ok :category "DNS" :message (str "*.forge.test → " expected-ip)}
         {:level :error :category "DNS"
-         :message "argocd.forge.test does not resolve correctly — sudo launchctl kickstart system/org.nixos.dnsmasq"}))))
+         :message "*.forge.test does not resolve correctly — sudo launchctl kickstart system/org.nixos.dnsmasq"}))))

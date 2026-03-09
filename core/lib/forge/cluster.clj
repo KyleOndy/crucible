@@ -1,6 +1,7 @@
 (ns lib.forge.cluster
   "Kind cluster lifecycle management for forge"
   (:require
+    [babashka.fs :as fs]
     [clojure.string :as str]
     [lib.forge.config :as forge-config]
     [lib.forge.shell :as shell]
@@ -8,34 +9,13 @@
     [lib.result :as result]))
 
 
-(defn- git-common-dir
-  "Return the absolute path to the git common directory (bare repo or .git dir)."
-  []
-  (let [res (shell/run-cmd "git" "rev-parse" "--git-common-dir")]
-    (when (result/success? res)
-      (let [dir (str/trim (:stdout (:result res)))]
-        (if (.isAbsolute (java.io.File. dir))
-          dir
-          (str (System/getProperty "user.dir") "/" dir))))))
-
-
 (defn generate-kind-config
-  "Build Kind cluster config YAML string with containerd mirror configuration.
-  For management clusters, injects an extraMounts entry on the control-plane node
-  to expose the local git repo inside the cluster."
+  "Build Kind cluster config YAML string with containerd mirror configuration."
   [cluster-cfg]
   (let [nodes (:nodes cluster-cfg)
-        git-mount (when (:management? cluster-cfg)
-                    (git-common-dir))
         node-lines (str/join "\n"
                              (map (fn [node]
-                                    (let [base (str "  - role: " (:role node))]
-                                      (if (and git-mount (= "control-plane" (:role node)))
-                                        (str base "\n    extraMounts:\n"
-                                             "      - hostPath: " git-mount "\n"
-                                             "        containerPath: /git/crucible\n"
-                                             "        readOnly: true")
-                                        base)))
+                                    (str "  - role: " (:role node)))
                                   nodes))]
     (tmpl/render "kind-config.yaml" {:nodes node-lines})))
 
@@ -48,31 +28,55 @@
       (str/split-lines (:stdout (:result res))))))
 
 
+(defn- port-conflict?
+  [res]
+  (str/includes? (get-in res [:error :context :stderr] "") "address already in use"))
+
+
+(defn- create-cluster-attempt
+  "Single attempt to create a Kind cluster. Returns result/success or result/failure."
+  [cluster-name cluster-cfg kubeconfig-path kubeconfig-dir]
+  (let [kind-config (generate-kind-config cluster-cfg)
+        tmp-file (java.io.File/createTempFile "kind-config-" ".yaml")]
+    (try
+      (fs/create-dirs kubeconfig-dir)
+      (spit (.getPath tmp-file) kind-config)
+      (shell/kind-create-cluster cluster-name (.getPath tmp-file) kubeconfig-path)
+      (finally
+        (.delete tmp-file)))))
+
+
 (defn create-cluster
   "Create a Kind cluster from cluster-cfg if it does not already exist.
-  Writes Kind config to a temp file, creates cluster, then cleans up.
+  Writes Kind config to a temp file, creates cluster with kubeconfig written
+  directly to kubeconfig-dir, then cleans up the temp config.
+  Retries up to 3 times on port-binding conflicts (transient race during parallel creation).
   Idempotent. Returns result/success or result/failure."
-  [cluster-cfg]
-  (let [cluster-name (:name cluster-cfg)]
+  [cluster-cfg kubeconfig-dir]
+  (let [cluster-name (:name cluster-cfg)
+        kubeconfig-path (str kubeconfig-dir "/" cluster-name)]
     (if (shell/kind-cluster-exists? cluster-name)
       (do
         (println (str "Cluster " cluster-name " already exists, skipping"))
         (result/success {:action :already-exists :name cluster-name}))
-      (let [kind-config (generate-kind-config cluster-cfg)
-            tmp-file (java.io.File/createTempFile "kind-config-" ".yaml")]
-        (try
-          (spit (.getPath tmp-file) kind-config)
-          (let [res (shell/kind-create-cluster cluster-name (.getPath tmp-file))]
-            (if (result/success? res)
+      (loop [attempt 1]
+        (let [res (create-cluster-attempt cluster-name cluster-cfg kubeconfig-path kubeconfig-dir)]
+          (if (result/success? res)
+            (do
+              (println (str "Created cluster " cluster-name))
+              (result/success {:action :created :name cluster-name}))
+            (if (and (port-conflict? res) (< attempt 3))
               (do
-                (println (str "Created cluster " cluster-name))
-                (result/success {:action :created :name cluster-name}))
+                (println (str "Port conflict creating " cluster-name
+                              ", retrying (attempt " (inc attempt) "/3)..."))
+                (Thread/sleep 1000)
+                (recur (inc attempt)))
               (do
                 (println (str "Failed to create cluster " cluster-name ": "
                               (get-in res [:error :message])))
-                res)))
-          (finally
-            (.delete tmp-file)))))))
+                (when-let [stderr (not-empty (get-in res [:error :context :stderr]))]
+                  (println stderr))
+                res))))))))
 
 
 (defn connect-to-network
@@ -136,10 +140,11 @@
 
 (defn ensure-cluster
   "Create cluster, connect to network, and configure mirrors.
+  Kubeconfig is written directly to kubeconfig-dir during creation.
   Returns result/success or result/failure."
-  [cluster-cfg network-name mirrors]
+  [cluster-cfg network-name mirrors kubeconfig-dir]
   (let [cluster-name (:name cluster-cfg)
-        create-res (create-cluster cluster-cfg)]
+        create-res (create-cluster cluster-cfg kubeconfig-dir)]
     (if (result/failure? create-res)
       create-res
       (let [connect-res (connect-to-network cluster-name network-name)]
@@ -168,28 +173,31 @@
 
 
 (defn ensure-all-clusters
-  "Ensure all clusters are created, connected, and configured.
-  Stops on first failure. Returns result/success or result/failure."
-  [clusters network-name mirrors]
-  (loop [remaining clusters]
-    (if (empty? remaining)
-      (result/success {:action :all-clusters-ok})
-      (let [cluster-cfg (first remaining)
-            res (ensure-cluster cluster-cfg network-name mirrors)]
-        (if (result/failure? res)
-          res
-          (recur (rest remaining)))))))
+  "Ensure all clusters are created, connected, and configured in parallel.
+  Kubeconfigs are written directly to kubeconfig-dir during creation.
+  Waits for all to complete before reporting failure.
+  Returns result/success or result/failure."
+  [clusters network-name mirrors kubeconfig-dir]
+  (if (empty? clusters)
+    (result/success {:action :all-clusters-ok})
+    (let [futures (mapv (fn [cluster-cfg]
+                          [cluster-cfg (future (ensure-cluster cluster-cfg network-name mirrors kubeconfig-dir))])
+                        clusters)
+          results (mapv (fn [[cluster-cfg f]] [cluster-cfg @f]) futures)
+          failures (filter (fn [[_ r]] (result/failure? r)) results)]
+      (if (seq failures)
+        (second (first failures))
+        (result/success {:action :all-clusters-ok})))))
 
 
 (defn delete-all-clusters
-  "Delete all clusters. Stops on first failure.
+  "Delete all clusters given as a seq of name strings. Stops on first failure.
   Returns result/success or result/failure."
-  [clusters]
-  (loop [remaining clusters]
+  [cluster-names]
+  (loop [remaining cluster-names]
     (if (empty? remaining)
       (result/success {:action :all-clusters-deleted})
-      (let [cluster-cfg (first remaining)
-            res (delete-cluster (:name cluster-cfg))]
+      (let [res (delete-cluster (first remaining))]
         (if (result/failure? res)
           res
           (recur (rest remaining)))))))

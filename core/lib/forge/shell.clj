@@ -6,6 +6,27 @@
     [lib.result :as result]))
 
 
+(defn run-cmd-combined
+  "Run a shell command, merging stderr into stdout.
+  Returns result/success or result/failure with combined output in :stdout."
+  [& cmd]
+  (try
+    (let [res (apply process/shell
+                     {:out :string :err :out :continue true :encoding "UTF-8"}
+                     cmd)]
+      (if (zero? (:exit res))
+        (result/success {:stdout (str/trim (:out res)) :exit (:exit res)})
+        (result/failure :external
+                        (str "Command failed: " (str/join " " cmd))
+                        {:stdout (str/trim (:out res))
+                         :exit (:exit res)
+                         :cmd cmd})))
+    (catch Exception e
+      (result/failure :external
+                      (str "Command error: " (.getMessage e))
+                      {:cmd cmd}))))
+
+
 (defn run-cmd
   "Run a shell command. Returns result/success or result/failure.
   On success, :result is {:stdout ... :exit 0}.
@@ -13,7 +34,7 @@
   [& cmd]
   (try
     (let [res (apply process/shell
-                     {:out :string :err :string :continue true}
+                     {:out :string :err :string :continue true :encoding "UTF-8"}
                      cmd)]
       (if (zero? (:exit res))
         (result/success {:stdout (str/trim (:out res)) :exit (:exit res)})
@@ -138,6 +159,27 @@
   (docker "volume" "rm" name))
 
 
+(defn docker-list-containers
+  "List container names matching the given name filter (prefix match).
+  Returns result with :stdout as newline-separated names, or empty string."
+  [name-filter]
+  (run-cmd "docker" "ps" "-a" "--filter" (str "name=" name-filter) "--format" "{{.Names}}"))
+
+
+(defn docker-list-volumes
+  "List volume names matching the given name filter (prefix match).
+  Returns result with :stdout as newline-separated names, or empty string."
+  [name-filter]
+  (run-cmd "docker" "volume" "ls" "--filter" (str "name=" name-filter) "--format" "{{.Name}}"))
+
+
+(defn docker-logs
+  "Fetch logs from a Docker container, combining stdout and stderr.
+  Accepts extra args (e.g. \"--since\" \"10s\"). Returns result."
+  [name & args]
+  (apply run-cmd-combined "docker" "logs" name args))
+
+
 (defn docker-run
   "Run a Docker container with given options map and args.
   opts keys: :name :network :env :volumes :ports :detach
@@ -165,7 +207,7 @@
   [input & cmd]
   (try
     (let [res (apply process/shell
-                     {:out :string :err :string :continue true :in input}
+                     {:out :string :err :string :continue true :in input :encoding "UTF-8"}
                      cmd)]
       (if (zero? (:exit res))
         (result/success {:stdout (str/trim (:out res)) :exit (:exit res)})
@@ -197,9 +239,10 @@
 
 
 (defn kind-create-cluster
-  "Create a Kind cluster with the given name and config file path. Returns result."
-  [name config-path]
-  (run-cmd "kind" "create" "cluster" "--name" name "--config" config-path))
+  "Create a Kind cluster with the given name, config file path, and kubeconfig path.
+  Writes kubeconfig to kubeconfig-path instead of the default ~/.kube/config. Returns result."
+  [name config-path kubeconfig-path]
+  (run-cmd "kind" "create" "cluster" "--name" name "--config" config-path "--kubeconfig" kubeconfig-path))
 
 
 (defn kind-delete-cluster

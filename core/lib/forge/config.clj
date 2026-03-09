@@ -10,6 +10,20 @@
 (def default-config-path "forge.yaml")
 
 
+(defn resolve-config-path
+  "Resolve forge.yaml path using precedence:
+   1. Explicit path (from --config flag or FORGE_CONFIG env var)
+   2. forge.yaml in CRUCIBLE_USER_DIR (where user invoked c from)
+   3. forge.yaml in current directory (repo default)"
+  [explicit-path]
+  (or explicit-path
+      (System/getenv "FORGE_CONFIG")
+      (let [user-dir (System/getenv "CRUCIBLE_USER_DIR")]
+        (when (and user-dir (fs/exists? (str user-dir "/forge.yaml")))
+          (str user-dir "/forge.yaml")))
+      default-config-path))
+
+
 (defn load-config
   "Load and parse forge.yaml from the given path (default: forge.yaml).
   Returns result/success with parsed config or result/failure."
@@ -48,9 +62,17 @@
 
 (defn load-and-validate
   "Load and validate forge.yaml. Returns result/success with config or result/failure."
-  ([] (load-and-validate default-config-path))
-  ([path]
-   (result/chain path load-config validate-config)))
+  ([] (load-and-validate nil))
+  ([explicit-path]
+   (let [path (resolve-config-path explicit-path)]
+     (println (str "Using forge config: " path))
+     (result/chain path load-config validate-config))))
+
+
+(def forge-cluster-prefix "forge-")
+(def forge-mirror-container-prefix "forge-mirror-")
+(def forge-network-name "forge")
+(def default-kubeconfig-dir "~/.kube/configs")
 
 
 ;; --- Helper fns ---
