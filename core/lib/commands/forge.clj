@@ -23,6 +23,13 @@
        "  ralph        RALPH loop — run Claude Code iteratively against checks\n"
        "  claude-info  Print paths, DNS conventions, and cluster info (useful for AI assistants)\n"
        "  help         Show this help\n\n"
+       "Look flags:\n"
+       "  --all                    Include system namespaces\n"
+       "  --resources <list>       Comma-separated resources to show (default: pods)\n"
+       "                           Names: pods/po, deployments/deploy, statefulsets/sts,\n"
+       "                           services/svc, ingresses/ing, events/ev, all\n"
+       "  --operator <api-group>   Discover and display all CRs for the given API group\n"
+       "                           Can be repeated: --operator foo.io --operator bar.io\n\n"
        "Config flags:\n"
        "  --config <path>   Explicit path to forge.yaml\n\n"
        "Config environment variables:\n"
@@ -37,6 +44,13 @@
        "  crucible forge status\n"
        "  crucible forge look\n"
        "  crucible forge look --all\n"
+       "  crucible forge look --resources deploy,svc\n"
+       "  crucible forge look --resources po,ev\n"
+       "  crucible forge look --resources all\n"
+       "  crucible forge look --operator gateway.envoyproxy.io\n"
+       "  crucible forge look --all --operator gateway.envoyproxy.io\n"
+       "  crucible forge look --resources svc --operator gateway.envoyproxy.io\n"
+       "  crucible forge look --operator foo.io --operator bar.io\n"
        "  crucible forge nuke\n"
        "  crucible forge claude-info\n"
        "  crucible forge --config ~/work/tickets/CLIN-742/forge.yaml up\n"
@@ -63,6 +77,46 @@
       (recur (rest remaining) config-path (conj result (first remaining))))))
 
 
+(defn- extract-operator-flag
+  "Extract all --operator <group> occurrences from args.
+  Returns [operator-groups remaining-args]. Can be repeated."
+  [args]
+  (loop [remaining args
+         operators []
+         result []]
+    (cond
+      (empty? remaining)
+      [operators result]
+
+      (= "--operator" (first remaining))
+      (if (second remaining)
+        (recur (drop 2 remaining) (conj operators (second remaining)) result)
+        [operators result])
+
+      :else
+      (recur (rest remaining) operators (conj result (first remaining))))))
+
+
+(defn- extract-resources-flag
+  "Extract --resources <csv> from args. Returns [resources-str remaining-args].
+  resources-str is nil if the flag was not provided."
+  [args]
+  (loop [remaining args
+         resources-str nil
+         result []]
+    (cond
+      (empty? remaining)
+      [resources-str result]
+
+      (= "--resources" (first remaining))
+      (if (second remaining)
+        (recur (drop 2 remaining) (second remaining) result)
+        [resources-str result])
+
+      :else
+      (recur (rest remaining) resources-str (conj result (first remaining))))))
+
+
 (defn dispatch-forge-command
   "Dispatch forge subcommands to appropriate handlers.
   Returns result or structured error."
@@ -87,7 +141,10 @@
 
       "look"
       (try
-        (look/look-command (boolean (some #{"--all"} args)) config-path)
+        (let [[operators remaining1] (extract-operator-flag args)
+              [resources-str remaining2] (extract-resources-flag remaining1)
+              show-all? (boolean (some #{"--all"} remaining2))]
+          (look/look-command show-all? config-path operators resources-str))
         (catch Exception e
           {:error :command-failed
            :message (str "Look command failed: " (.getMessage e))

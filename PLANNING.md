@@ -2,7 +2,7 @@
 
 ## Overview
 
-Forge is a subcommand of crucible (`c forge <command>`) that declaratively manages a local multi-cluster Kubernetes environment. It provisions Kind clusters, Docker pull-through registry mirrors, and ArgoCD for GitOps testing.
+Forge is a subcommand of crucible (`c forge <command>`) that declaratively manages a local multi-cluster Kubernetes environment. It provisions Kind clusters, Docker pull-through registry mirrors, and optional components like Prometheus and Grafana.
 
 The desired state is defined in `forge.yaml` at the crucible project root.
 
@@ -30,10 +30,11 @@ mirrors:
 
 management:
   name: forge-mgmt
-  argocd:
-    version: "9.4.7"                     # Helm chart version
   nodes:
     - role: control-plane
+  # components:          # optional — omit to skip component deployment
+  #   - prometheus
+  #   - grafana
 
 kubeconfig_dir: ~/.kube/configs
 
@@ -54,7 +55,7 @@ clusters:
 
 All clusters and mirrors share a single Docker bridge network (`forge`). This allows:
 - Kind clusters to resolve registry mirror containers by DNS name
-- ArgoCD on the management cluster to reach workload cluster API servers by container name
+- Components on the management cluster to reach workload cluster API servers by container name
 
 ### Pull-Through Registry Mirrors
 
@@ -76,7 +77,7 @@ forge network (Docker bridge)
 ├── forge-mirror-ghcrio    (registry:2 → ghcr.io)
 ├── forge-mirror-quayio    (registry:2 → quay.io)
 │
-├── forge-mgmt-control-plane  (management cluster, runs ArgoCD)
+├── forge-mgmt-control-plane  (management cluster, runs ingress-nginx + components)
 │
 ├── forge-1-control-plane     }
 ├── forge-1-worker            } workload cluster 1
@@ -89,9 +90,7 @@ All clusters are created in parallel for speed.
 
 ### Management Cluster
 
-The management cluster runs ArgoCD (via Helm). It acts as the GitOps hub and manages deployments to workload clusters.
-
-Workload clusters are registered with ArgoCD via a service account token + cluster secret pattern. ArgoCD reaches workload cluster API servers using their Docker-internal address (`https://<cluster>-control-plane:6443`).
+The management cluster runs ingress-nginx, MetalLB, and optional components (e.g. Prometheus, Grafana) declared in `forge.yaml` under `management.components`.
 
 ### Kubeconfigs
 
@@ -105,8 +104,7 @@ Each cluster's kubeconfig is exported to `kubeconfig_dir/<name>.yaml`.
 | Mirrors + volumes | create/start | — | delete |
 | Clusters | create | delete | delete |
 | Kubeconfigs | export | delete | delete |
-| ArgoCD | install | — (deleted with cluster) | — |
-| Cluster registration | register | — | — |
+| Components | deploy | — (deleted with cluster) | — |
 
 ## External Dependencies
 
@@ -115,13 +113,12 @@ Each cluster's kubeconfig is exported to `kubeconfig_dir/<name>.yaml`.
 | docker | Container, network, and volume management |
 | kind | Kubernetes-in-Docker cluster lifecycle |
 | kubectl | Kubernetes API interaction |
-| helm | ArgoCD chart installation |
 
 All pinned via Nix devShell.
 
 ## Future Investigation: Kubernetes Client Library
 
-Currently forge shells out to `kubectl` for Kubernetes API operations. For future phases (ArgoCD installation, cluster registration, manifest application), consider replacing `kubectl` shell calls with a native JVM/Babashka client.
+Currently forge shells out to `kubectl` for Kubernetes API operations. For future phases, consider replacing `kubectl` shell calls with a native JVM/Babashka client.
 
 **Options to evaluate:**
 

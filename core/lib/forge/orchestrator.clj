@@ -4,6 +4,7 @@
     [babashka.fs :as fs]
     [lib.config :as config]
     [lib.forge.cluster :as cluster]
+    [lib.forge.components :as components]
     [lib.forge.config :as forge-config]
     [lib.forge.connectivity :as connectivity]
     [lib.forge.discovery :as discovery]
@@ -163,7 +164,17 @@
                  [["Applying ingress-nginx" #(ingress/apply-ingress cfg mgmt-kubeconfig)]])))
        ;; Phase 4b: Wait for ingress-nginx deployment + LB IP + TCP (after MetalLB is configured)
        (fn [] (run-steps [["Waiting for ingress readiness" #(ingress/wait-for-ingress-ready mgmt-kubeconfig)]]))
-       ;; Phase 5: Connectivity check
+       ;; Phase 5: Deploy components (parallel across clusters, sequential within)
+       (fn []
+         (let [clusters-with-components (filter #(seq (forge-config/components-for-cluster %)) clusters)]
+           (if (empty? clusters-with-components)
+             (result/success {:action :no-components})
+             (run-parallel
+               (mapv (fn [cluster]
+                       [(str "Components [" (:name cluster) "]")
+                        #(components/deploy-cluster-components cluster cfg kubeconfig-dir)])
+                     clusters-with-components)))))
+       ;; Phase 6: Connectivity check
        (fn [] (run-steps [["Checking connectivity" #(connectivity/check-connectivity cfg)]]))])))
 
 

@@ -3,6 +3,7 @@
   (:require
     [babashka.fs :as fs]
     [lib.config :as config]
+    [lib.forge.components :as components]
     [lib.forge.config :as forge-config]
     [lib.forge.connectivity :as connectivity]
     [lib.forge.dns :as dns]
@@ -131,10 +132,14 @@
         kubeconfig-lines (map #(kubeconfig-status kubeconfig-dir (:name %)) clusters)
         ingress-line (ingress-status kubeconfig-dir mgmt-name)
         metallb-lines (map #(metallb-status kubeconfig-dir %) clusters)
+        component-lines (mapcat (fn [cluster]
+                                  (map #(components/component-status kubeconfig-dir (:name cluster) %)
+                                       (forge-config/components-for-cluster cluster)))
+                                clusters)
         connectivity-line (connectivity/connectivity-status cfg)
         dns-line (dns/dns-status cfg)]
     (concat [net-line] mirror-lines cluster-lines kubeconfig-lines
-            [ingress-line] metallb-lines
+            [ingress-line] metallb-lines component-lines
             [connectivity-line dns-line]
             (info-lines cfg))))
 

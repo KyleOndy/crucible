@@ -156,3 +156,20 @@
   [config]
   (let [dir (or (:kubeconfig_dir config) "~/.kube/configs")]
     (str (fs/expand-home dir))))
+
+
+(defn components-for-cluster
+  "Return the list of component name strings declared for a cluster, or []."
+  [cluster]
+  (:components cluster []))
+
+
+(defn all-cluster-components
+  "Return a flat seq of {:cluster-name :component :kubeconfig-path} across all clusters."
+  [config]
+  (let [kubeconfig-dir (expand-kubeconfig-dir config)]
+    (for [cluster (all-clusters config)
+          component (components-for-cluster cluster)]
+      {:cluster-name (:name cluster)
+       :component component
+       :kubeconfig-path (str kubeconfig-dir "/" (:name cluster))})))

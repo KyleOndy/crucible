@@ -228,32 +228,6 @@
      (age-string ts)]))
 
 
-(defn- modelapplication-row
-  [item]
-  (let [conditions (get-in item [:status :conditions] [])
-        ready      (condition-status conditions "Ready")
-        ready-md   (get-in item [:status :readyModelDeployments] 0)
-        total-md   (get-in item [:status :totalModelDeployments] 0)]
-    [(get-in item [:metadata :namespace])
-     (get-in item [:metadata :name])
-     (colorize-ready (str ready-md "/" total-md))
-     (colorize-condition ready)
-     (age-string (get-in item [:metadata :creationTimestamp]))]))
-
-
-(defn- modeldeployment-row
-  [item]
-  (let [conditions   (get-in item [:status :conditions] [])
-        ready        (condition-status conditions "Ready")
-        ready-rep    (get-in item [:status :readyReplicas] 0)
-        total-rep    (get-in item [:status :replicas] 0)]
-    [(get-in item [:metadata :namespace])
-     (get-in item [:metadata :name])
-     (colorize-ready (str ready-rep "/" total-rep))
-     (colorize-condition ready)
-     (age-string (get-in item [:metadata :creationTimestamp]))]))
-
-
 (defn- aigatewayroute-row
   [item]
   (let [conditions (get-in item [:status :conditions] [])
@@ -320,6 +294,131 @@
      (age-string (get-in item [:metadata :creationTimestamp]))]))
 
 
+;; --- Operator resource discovery ---
+
+(defn- discover-operator-resources
+  "Discover all listable CRs for api-group in the given cluster.
+  Returns seq of {:resource \"name\" :kind \"KindName\"} or [] on failure."
+  [api-group kubeconfig]
+  (let [res (shell/run-cmd "kubectl" "api-resources"
+                           (str "--api-group=" api-group)
+                           "--verbs=list" "--no-headers"
+                           "--kubeconfig" kubeconfig)]
+    (if (result/success? res)
+      (try
+        (->> (str/split-lines (:stdout (:result res)))
+             (remove str/blank?)
+             (map (fn [line]
+                    (let [cols (str/split line #"\s+")]
+                      {:resource (first cols)
+                       :kind     (last cols)}))))
+        (catch Exception _ []))
+      [])))
+
+
+(def ^:private resource-aliases
+  "Map of name/alias strings to resource spec :key keywords."
+  {"pods"        :pods
+   "po"          :pods
+   "deployments" :deployments
+   "deploy"      :deployments
+   "statefulsets" :statefulsets
+   "sts"         :statefulsets
+   "services"    :services
+   "svc"         :services
+   "ingresses"   :ingresses
+   "ing"         :ingresses
+   "events"      :events
+   "ev"          :events})
+
+
+(def ^:private all-resource-keys
+  "Set of all built-in resource spec keys."
+  #{:pods :deployments :statefulsets :services :ingresses
+    :gateways :httproutes :aigatewayroutes :aiservicebackends
+    :backendsecuritypolicies :mcproutes :events})
+
+
+(defn- resolve-resource-keys
+  "Parse a CSV resources string into a set of resource spec keywords.
+  nil input → #{:pods} (default, pods only).
+  \"all\" → all built-in resource keys.
+  Unknown tokens are silently ignored."
+  [resources-str]
+  (cond
+    (nil? resources-str)
+    #{:pods}
+
+    (= "all" (str/trim resources-str))
+    all-resource-keys
+
+    :else
+    (let [tokens (str/split resources-str #",")]
+      (->> tokens
+           (map str/trim)
+           (map #(get resource-aliases %))
+           (remove nil?)
+           set))))
+
+
+(defn- hardcoded-resource-keys
+  "Set of resource name strings that are already covered by resource-specs."
+  []
+  #{"pods" "deployments" "statefulsets" "services" "ingresses"
+    "gateways" "httproutes"
+    "aigatewayroutes" "aiservicebackends" "backendsecuritypolicies"
+    "mcproutes" "events"})
+
+
+(defn- make-dynamic-spec-from-items
+  "Build a resource-spec map for a dynamically-discovered CR.
+  Scans all items to find the union of condition types, then generates
+  columns: NAMESPACE, NAME, <condition-types...>, AGE."
+  [resource-name kind items]
+  (let [all-conditions (->> items
+                            (mapcat #(get-in % [:status :conditions] []))
+                            (map :type)
+                            (remove nil?)
+                            distinct
+                            vec)
+        header (vec (concat ["NAMESPACE" "NAME"] all-conditions ["AGE"]))
+        row-fn (fn [item]
+                 (let [conditions (get-in item [:status :conditions] [])
+                       cond-vals  (map (fn [ct]
+                                         (colorize-condition
+                                           (condition-status conditions ct)))
+                                       all-conditions)]
+                   (vec (concat [(get-in item [:metadata :namespace])
+                                 (get-in item [:metadata :name])]
+                                cond-vals
+                                [(age-string (get-in item [:metadata :creationTimestamp]))]))))]
+    {:key      (keyword resource-name)
+     :label    (str/upper-case kind)
+     :header   header
+     :row-fn   row-fn
+     :sort-fn  sort-by-name
+     :items    items}))
+
+
+(defn- fetch-operator-data
+  "Fetch dynamic CR specs for operator-groups in one cluster.
+  Returns seq of resource-spec maps (with :items pre-loaded)."
+  [kubeconfig show-all? operator-groups]
+  (let [hardcoded (hardcoded-resource-keys)]
+    (->> operator-groups
+         (mapcat (fn [api-group]
+                   (let [discovered (discover-operator-resources api-group kubeconfig)]
+                     (->> discovered
+                          (remove #(contains? hardcoded (:resource %)))
+                          (map (fn [{:keys [resource kind]}]
+                                 (let [items (->> (kubectl-get-all-ns resource kubeconfig)
+                                                  (filter-by-namespace show-all?))]
+                                   (when (seq items)
+                                     (make-dynamic-spec-from-items resource kind items)))))
+                          (remove nil?)))))
+         vec)))
+
+
 ;; --- Parallel data fetching ---
 
 (defn- clamp-events
@@ -341,23 +440,25 @@
 
 
 (defn- fetch-cluster-data
-  "Fetch all resource types for one cluster in parallel.
+  "Fetch requested resource types for one cluster in parallel.
+  requested-keys is a set of resource spec keywords to fetch.
   Returns map of resource-key -> items seq."
-  [kubeconfig show-all?]
-  (let [futures {:pods                    (future (kubectl-get-all-ns "pods" kubeconfig))
-                 :deployments             (future (kubectl-get-all-ns "deployments" kubeconfig))
-                 :statefulsets            (future (kubectl-get-all-ns "statefulsets" kubeconfig))
-                 :services                (future (kubectl-get-all-ns "services" kubeconfig))
-                 :ingresses               (future (kubectl-get-all-ns "ingresses" kubeconfig))
-                 :gateways                (future (kubectl-get-all-ns "gateways" kubeconfig))
-                 :httproutes              (future (kubectl-get-all-ns "httproutes" kubeconfig))
-                 :modelapplications       (future (kubectl-get-all-ns "modelapplications" kubeconfig))
-                 :modeldeployments        (future (kubectl-get-all-ns "modeldeployments" kubeconfig))
-                 :aigatewayroutes         (future (kubectl-get-all-ns "aigatewayroutes" kubeconfig))
-                 :aiservicebackends       (future (kubectl-get-all-ns "aiservicebackends" kubeconfig))
-                 :backendsecuritypolicies (future (kubectl-get-all-ns "backendsecuritypolicies" kubeconfig))
-                 :mcproutes               (future (kubectl-get-all-ns "mcproutes" kubeconfig))
-                 :events                  (future (kubectl-get-events kubeconfig))}]
+  [kubeconfig show-all? requested-keys]
+  (let [all-fetchers {:pods                    (fn [] (kubectl-get-all-ns "pods" kubeconfig))
+                      :deployments             (fn [] (kubectl-get-all-ns "deployments" kubeconfig))
+                      :statefulsets            (fn [] (kubectl-get-all-ns "statefulsets" kubeconfig))
+                      :services                (fn [] (kubectl-get-all-ns "services" kubeconfig))
+                      :ingresses               (fn [] (kubectl-get-all-ns "ingresses" kubeconfig))
+                      :gateways                (fn [] (kubectl-get-all-ns "gateways" kubeconfig))
+                      :httproutes              (fn [] (kubectl-get-all-ns "httproutes" kubeconfig))
+                      :aigatewayroutes         (fn [] (kubectl-get-all-ns "aigatewayroutes" kubeconfig))
+                      :aiservicebackends       (fn [] (kubectl-get-all-ns "aiservicebackends" kubeconfig))
+                      :backendsecuritypolicies (fn [] (kubectl-get-all-ns "backendsecuritypolicies" kubeconfig))
+                      :mcproutes               (fn [] (kubectl-get-all-ns "mcproutes" kubeconfig))
+                      :events                  (fn [] (kubectl-get-events kubeconfig))}
+        futures (into {}
+                      (map (fn [[k f]] [k (future (f))])
+                           (select-keys all-fetchers requested-keys)))]
     (into {}
           (map (fn [[k f]]
                  (let [items    (try @f (catch Exception _ []))
@@ -369,12 +470,13 @@
 (defn- fetch-all-clusters
   "Fetch data for all clusters in parallel.
   Returns map of cluster-name -> cluster-data map."
-  [clusters kubeconfig-dir show-all?]
+  [clusters kubeconfig-dir show-all? requested-keys]
   (let [futures (into {}
                       (map (fn [{:keys [name]}]
                              [name (future (fetch-cluster-data
                                              (str kubeconfig-dir "/" name)
-                                             show-all?))])
+                                             show-all?
+                                             requested-keys))])
                            clusters))]
     (into {}
           (map (fn [[name f]]
@@ -521,16 +623,6 @@
     :header ["NAMESPACE" "NAME" "HOSTNAMES" "ACCEPTED" "AGE"]
     :row-fn httproute-row
     :sort-fn sort-by-name}
-   {:key :modelapplications
-    :label "MODEL APPLICATIONS"
-    :header ["NAMESPACE" "NAME" "READY" "STATUS" "AGE"]
-    :row-fn modelapplication-row
-    :sort-fn sort-by-name}
-   {:key :modeldeployments
-    :label "MODEL DEPLOYMENTS"
-    :header ["NAMESPACE" "NAME" "READY" "STATUS" "AGE"]
-    :row-fn modeldeployment-row
-    :sort-fn sort-by-name}
    {:key :aigatewayroutes
     :label "AI GATEWAY ROUTES"
     :header ["NAMESPACE" "NAME" "ACCEPTED" "AGE"]
@@ -560,10 +652,12 @@
 
 (defn- render-section
   "Render one resource section.
-  Returns {:lines [...] :data-row-count N :max-visible-width W} or nil if empty."
-  [cluster-data {:keys [key label header row-fn sort-fn]}]
-  (let [items (sort-fn (get cluster-data key []))
-        rows  (map row-fn items)
+  Returns {:lines [...] :data-row-count N :max-visible-width W} or nil if empty.
+  If the spec has :items, uses them directly instead of looking up cluster-data."
+  [cluster-data {:keys [key label header row-fn sort-fn items]}]
+  (let [raw   (or items (get cluster-data key []))
+        sorted (sort-fn raw)
+        rows  (map row-fn sorted)
         table (render-table header rows)]
     (when table
       (wrap-in-box label table))))
@@ -629,24 +723,30 @@
 
 
 (defn- render-cluster
-  "Render all non-empty sections for a cluster. Returns seq of lines or nil."
-  [cluster-name cluster-data]
-  (let [term-w  (terminal-width)
-        dh      (:dh (box))
-        prefix  (str (repeat-str dh 3) " " cluster-name " ")
-        fill    (repeat-str dh (max 0 (- (min 60 term-w) (count prefix))))
-        heading (if (config/terminal-supports-color?)
-                  (config/green (str prefix fill))
-                  (str prefix fill))
-        blocks  (->> resource-specs
-                     (map (partial render-section cluster-data))
-                     (remove nil?))
-        sections (when (seq blocks)
-                   (->> blocks
-                        (group-and-layout term-w)
-                        (mapcat identity)))]
-    (when (seq sections)
-      (concat [heading] sections [""]))))
+  "Render non-empty sections for a cluster. Returns seq of lines or nil.
+  extra-specs is a seq of dynamic resource-spec maps to append after built-ins.
+  requested-keys is a set of resource keywords to include from resource-specs."
+  ([cluster-name cluster-data] (render-cluster cluster-name cluster-data [] all-resource-keys))
+  ([cluster-name cluster-data extra-specs] (render-cluster cluster-name cluster-data extra-specs all-resource-keys))
+  ([cluster-name cluster-data extra-specs requested-keys]
+   (let [term-w  (terminal-width)
+         dh      (:dh (box))
+         prefix  (str (repeat-str dh 3) " " cluster-name " ")
+         fill    (repeat-str dh (max 0 (- (min 60 term-w) (count prefix))))
+         heading (if (config/terminal-supports-color?)
+                   (config/green (str prefix fill))
+                   (str prefix fill))
+         filtered-specs (filter #(contains? requested-keys (:key %)) resource-specs)
+         all-specs (concat filtered-specs extra-specs)
+         blocks  (->> all-specs
+                      (map (partial render-section cluster-data))
+                      (remove nil?))
+         sections (when (seq blocks)
+                    (->> blocks
+                         (group-and-layout term-w)
+                         (mapcat identity)))]
+     (when (seq sections)
+       (concat [heading] sections [""])))))
 
 
 ;; --- Mirror section ---
@@ -684,9 +784,13 @@
   "Print a Kubernetes resource dashboard for forge clusters.
   Discovers clusters via kind rather than requiring a valid config file.
   Config is consulted best-effort for kubeconfig directory and mirrors.
-  show-all? true includes system namespaces."
-  ([show-all?] (look-command show-all? nil))
-  ([show-all? config-path]
+  show-all? true includes system namespaces.
+  operator-groups is a seq of API group strings for dynamic CR discovery.
+  resources-str is a CSV string of resource names/aliases to display (nil → pods only)."
+  ([show-all?] (look-command show-all? nil [] nil))
+  ([show-all? config-path] (look-command show-all? config-path [] nil))
+  ([show-all? config-path operator-groups] (look-command show-all? config-path operator-groups nil))
+  ([show-all? config-path operator-groups resources-str]
    (let [cfg-result     (forge-config/load-and-validate config-path)
          kubeconfig-dir (if (result/success? cfg-result)
                           (forge-config/expand-kubeconfig-dir (:result cfg-result))
@@ -694,16 +798,28 @@
          mirrors        (when (result/success? cfg-result)
                           (:mirrors (:result cfg-result)))
          cluster-names  (discovery/discover-clusters)
-         clusters       (map (fn [n] {:name n}) cluster-names)]
+         clusters       (map (fn [n] {:name n}) cluster-names)
+         requested-keys (resolve-resource-keys resources-str)]
      (if (empty? clusters)
        (do (println "No forge clusters found.")
            (result/success {:clusters []}))
-       (let [mirror-future (future (mirror-stats/fetch-mirror-stats mirrors))
-             cluster-data  (fetch-all-clusters clusters kubeconfig-dir show-all?)
-             mirror-data   (try @mirror-future (catch Exception _ []))]
+       (let [mirror-future    (future (mirror-stats/fetch-mirror-stats mirrors))
+             cluster-data     (fetch-all-clusters clusters kubeconfig-dir show-all? requested-keys)
+             operator-futures (when (seq operator-groups)
+                                (into {}
+                                      (map (fn [{:keys [name]}]
+                                             [name (future (fetch-operator-data
+                                                             (str kubeconfig-dir "/" name)
+                                                             show-all?
+                                                             operator-groups))])
+                                           clusters)))
+             mirror-data      (try @mirror-future (catch Exception _ []))]
          (doseq [line (render-mirrors-section mirror-data)]
            (println line))
          (doseq [{:keys [name]} clusters]
-           (doseq [line (render-cluster name (get cluster-data name {}))]
-             (println line)))
+           (let [extra-specs (when operator-futures
+                               (try @(get operator-futures name)
+                                    (catch Exception _ [])))]
+             (doseq [line (render-cluster name (get cluster-data name {}) (or extra-specs []) requested-keys)]
+               (println line))))
          (result/success {:clusters cluster-names}))))))

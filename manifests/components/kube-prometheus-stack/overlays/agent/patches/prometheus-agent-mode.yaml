@@ -1,0 +1,10 @@
+apiVersion: monitoring.coreos.com/v1
+kind: Prometheus
+metadata:
+  name: kube-prometheus-stack-prometheus
+  namespace: monitoring
+spec:
+  enableFeatures:
+    - agent
+  remoteWrite:
+    - url: "http://prometheus.forge.test/api/v1/write"

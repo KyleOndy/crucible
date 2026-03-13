@@ -20,7 +20,8 @@ Browser / curl
     |  *.forge.test
     v
 dnsmasq  (host system)
-    |  argocd.forge.test        -> 172.20.200.1
+    |  prometheus.forge.test    -> 172.20.200.1
+    |  grafana.forge.test       -> 172.20.200.1
     |  *.forge-1.forge.test     -> 172.20.201.1
     |  *.forge-2.forge.test     -> 172.20.202.1
     v
@@ -58,7 +59,8 @@ Examples using the default `forge.yaml`:
 |-----|-----------|
 | `myapp.forge-1.forge.test` | ingress on `forge-1` cluster (172.20.201.1) |
 | `api.forge-2.forge.test` | ingress on `forge-2` cluster (172.20.202.1) |
-| `argocd.forge.test` | ArgoCD on the management cluster (172.20.200.1) |
+| `prometheus.forge.test` | Prometheus on the management cluster (172.20.200.1) |
+| `grafana.forge.test` | Grafana on the management cluster (172.20.200.1) |
 
 ## What You Need in a Workload Cluster
 

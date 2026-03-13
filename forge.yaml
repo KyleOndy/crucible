@@ -28,6 +28,8 @@ management:
   name: forge-mgmt
   nodes:
     - role: control-plane
+  components:
+    - kube-prometheus-stack
 
 kubeconfig_dir: ~/.kube/configs
 
@@ -36,3 +38,5 @@ clusters:
     nodes:
       - role: control-plane
       - role: worker
+    components:
+      - kube-prometheus-stack-agent

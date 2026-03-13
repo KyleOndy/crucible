@@ -301,11 +301,18 @@
   (run-cmd "kubectl" "apply" "-f" file-path "--kubeconfig" kubeconfig))
 
 
+(defn kubectl-apply-server-side
+  "Apply a manifest from a file path with server-side apply. Returns result."
+  [file-path kubeconfig]
+  (run-cmd "kubectl" "apply" "--server-side" "--force-conflicts" "-f" file-path
+           "--kubeconfig" kubeconfig))
+
+
 (defn kubectl-apply-kustomize
   "Apply a kustomization directory with server-side apply. Returns result."
-  [dir-path namespace kubeconfig]
+  [dir-path kubeconfig]
   (run-cmd "kubectl" "apply" "--server-side" "--force-conflicts" "-k" dir-path
-           "-n" namespace "--kubeconfig" kubeconfig))
+           "--kubeconfig" kubeconfig))
 
 
 (defn kubectl-create-namespace
@@ -319,6 +326,13 @@
         res))))
 
 
+(defn kubectl-patch
+  "Apply a strategic merge patch file to a resource. Returns result."
+  [patch-file kubeconfig]
+  (run-cmd "kubectl" "apply" "--server-side" "--force-conflicts"
+           "-f" patch-file "--kubeconfig" kubeconfig))
+
+
 (defn kubectl-wait
   "Wait for a condition on a resource with timeout. Returns result."
   [resource condition namespace timeout-seconds kubeconfig]
@@ -326,3 +340,16 @@
            resource "-n" namespace
            (str "--timeout=" timeout-seconds "s")
            "--kubeconfig" kubeconfig))
+
+
+(defn kubectl-wait-for-crds
+  "Wait for CRDs to be established. Returns result/success or result/failure."
+  [crd-names timeout-seconds kubeconfig]
+  (let [results (map #(run-cmd "kubectl" "wait"
+                               "--for=condition=established"
+                               (str "crd/" %)
+                               (str "--timeout=" timeout-seconds "s")
+                               "--kubeconfig" kubeconfig)
+                     crd-names)]
+    (or (first (filter result/failure? results))
+        (result/success {:action :crds-established}))))
