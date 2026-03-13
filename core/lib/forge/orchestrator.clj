@@ -4,9 +4,11 @@
     [babashka.fs :as fs]
     [lib.config :as config]
     [lib.forge.cluster :as cluster]
+    [lib.forge.cluster-dns :as cluster-dns]
     [lib.forge.components :as components]
     [lib.forge.config :as forge-config]
     [lib.forge.connectivity :as connectivity]
+    [lib.forge.coredns :as coredns]
     [lib.forge.discovery :as discovery]
     [lib.forge.dns :as dns]
     [lib.forge.ingress :as ingress]
@@ -146,6 +148,7 @@
                                  (result/success {:dns-status s :warnings [(str (:message s))]})
                                  (result/success {:dns-status s})))]
             ["Ensuring network" #(network/ensure-network network-name (forge-config/subnet cfg))]
+            ["Ensuring forge-dns" #(cluster-dns/ensure-dnsmasq cfg)]
             ["Checking docker-mac-net-connect" #(connectivity/check-docker-mac-net-connect (forge-config/subnet cfg))]]))
        ;; Phase 2: Mirrors
        (fn [] (run-steps [["Ensuring mirrors" #(mirrors/ensure-all-mirrors mirrors-cfg network-name)]]))
@@ -164,6 +167,21 @@
                  [["Applying ingress-nginx" #(ingress/apply-ingress cfg mgmt-kubeconfig)]])))
        ;; Phase 4b: Wait for ingress-nginx deployment + LB IP + TCP (after MetalLB is configured)
        (fn [] (run-steps [["Waiting for ingress readiness" #(ingress/wait-for-ingress-ready mgmt-kubeconfig)]]))
+       ;; Phase 4c: Patch CoreDNS and smoke-test in all clusters (concurrent per cluster)
+       (fn []
+         (let [dns-ip (forge-config/dns-ip cfg)
+               mgmt-ingress-ip (forge-config/ingress-ip-for-cluster cfg mgmt-name)]
+           (run-parallel
+             (mapv (fn [cluster]
+                     (let [cluster-name (:name cluster)
+                           kubeconfig (str kubeconfig-dir "/" cluster-name)]
+                       [(str "CoreDNS [" cluster-name "]")
+                        #(run-steps
+                           [[(str "[" cluster-name "] Patch CoreDNS")
+                             (fn [] (coredns/patch-coredns dns-ip kubeconfig))]
+                            [(str "[" cluster-name "] DNS smoke test")
+                             (fn [] (coredns/smoke-test-coredns mgmt-ingress-ip kubeconfig))]])]))
+                   clusters))))
        ;; Phase 5: Deploy components (parallel across clusters, sequential within)
        (fn []
          (let [clusters-with-components (filter #(seq (forge-config/components-for-cluster %)) clusters)]
@@ -209,7 +227,8 @@
     (run-steps
       [["Deleting clusters"    #(cluster/delete-all-clusters cluster-names)]
        ["Deleting kubeconfigs" #(kubeconfig/delete-all-kubeconfigs cluster-names kubeconfig-dir)]
-       ["Stopping mirrors"     #(mirrors/stop-all-mirrors-by-name mirror-names)]])))
+       ["Stopping mirrors"     #(mirrors/stop-all-mirrors-by-name mirror-names)]
+       ["Stopping forge-dns"   #(cluster-dns/stop-dnsmasq)]])))
 
 
 (defn nuke
@@ -225,6 +244,7 @@
     (run-steps
       (cond-> [["Deleting clusters"    #(cluster/delete-all-clusters cluster-names)]
                ["Deleting kubeconfigs" #(kubeconfig/delete-all-kubeconfigs cluster-names kubeconfig-dir)]
-               ["Deleting mirrors"     #(mirrors/delete-all-mirrors-by-name mirror-names volume-names)]]
+               ["Deleting mirrors"     #(mirrors/delete-all-mirrors-by-name mirror-names volume-names)]
+               ["Deleting forge-dns"   #(cluster-dns/delete-dnsmasq)]]
         network-name
         (conj ["Deleting network" #(network/delete-network network-name)])))))

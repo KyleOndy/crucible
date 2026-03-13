@@ -555,6 +555,35 @@ else
   echo "==> Phase 8: Skipping Envoy Gateway cleanup (--no-cleanup)"
 fi
 
+# ── Phase 9: In-cluster DNS tests ────────────────────────────────────────────
+
+echo "==> Phase 9: In-cluster DNS tests (requires forge-dns + CoreDNS patch)"
+
+FORGEMGMT_KUBECONFIG="${KUBECONFIG_DIR}/forge-mgmt"
+FORGE1_INGRESS_IP="172.20.201.1"
+FORGEMGMT_INGRESS_IP="172.20.200.1"
+
+echo "  Test 15: [DNS] forge-1 pod resolves hello.forge-1.forge.test (intra-cluster)"
+OUT=$(kubectl run dns-test-1 --rm -i --restart=Never \
+  --image=busybox --timeout=60s \
+  --kubeconfig "$FORGE1_KUBECONFIG" \
+  -- nslookup hello.forge-1.forge.test 2>&1 || echo "KUBECTL_ERROR: $?")
+check "[DNS] forge-1 pod resolves hello.forge-1.forge.test" "$FORGE1_INGRESS_IP" "$OUT"
+
+echo "  Test 16: [DNS] forge-1 pod resolves grafana.forge.test (cross-cluster to mgmt)"
+OUT=$(kubectl run dns-test-2 --rm -i --restart=Never \
+  --image=busybox --timeout=60s \
+  --kubeconfig "$FORGE1_KUBECONFIG" \
+  -- nslookup grafana.forge.test 2>&1 || echo "KUBECTL_ERROR: $?")
+check "[DNS] forge-1 pod resolves grafana.forge.test" "$FORGEMGMT_INGRESS_IP" "$OUT"
+
+echo "  Test 17: [DNS] forge-mgmt pod resolves hello.forge-1.forge.test (cross-cluster to workload)"
+OUT=$(kubectl run dns-test-3 --rm -i --restart=Never \
+  --image=busybox --timeout=60s \
+  --kubeconfig "$FORGEMGMT_KUBECONFIG" \
+  -- nslookup hello.forge-1.forge.test 2>&1 || echo "KUBECTL_ERROR: $?")
+check "[DNS] forge-mgmt pod resolves hello.forge-1.forge.test" "$FORGE1_INGRESS_IP" "$OUT"
+
 # ── Summary ───────────────────────────────────────────────────────────────────
 
 echo ""

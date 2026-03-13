@@ -1,6 +1,9 @@
 network: forge
 subnet: "172.20.0.0/16"
 
+dns:
+  ip: "172.20.0.2"
+
 metallb:
   version: "0.15.3"
   pools:

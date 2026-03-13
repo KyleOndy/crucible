@@ -59,6 +59,16 @@
       forge-config/forge-network-name)))
 
 
+(defn discover-dns-container
+  "Return forge-dns container name if it exists (running or stopped), nil otherwise."
+  []
+  (let [res (shell/docker-list-containers forge-config/dns-container-name)]
+    (when (and (result/success? res)
+               (str/includes? (str/trim (:stdout (:result res)))
+                              forge-config/dns-container-name))
+      forge-config/dns-container-name)))
+
+
 (defn discover-mirror-config-dirs
   "Return a vector of .forge/mirrors/* directory paths that exist.
   Returns [] if the directory is absent."

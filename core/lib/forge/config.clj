@@ -73,6 +73,14 @@
 (def forge-mirror-container-prefix "forge-mirror-")
 (def forge-network-name "forge")
 (def default-kubeconfig-dir "~/.kube/configs")
+(def dns-container-name "forge-dns")
+(def dns-image-name "forge-dns:latest")
+
+
+(defn dns-ip
+  "Return the static IP for the forge-dns container from config, or default."
+  [config]
+  (get-in config [:dns :ip] "172.20.0.2"))
 
 
 ;; --- Helper fns ---
