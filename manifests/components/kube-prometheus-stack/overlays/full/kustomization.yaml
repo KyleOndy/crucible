@@ -5,3 +5,5 @@ resources:
 patches:
   - path: patches/prometheus-remote-write-receiver.yaml
   - path: patches/grafana-anonymous-auth.yaml
+  - path: patches/grafana-sidecar-folder-annotation.yaml
+  - path: patches/grafana-folders-from-file-structure.yaml

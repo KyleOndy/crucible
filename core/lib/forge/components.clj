@@ -260,26 +260,24 @@
 
 
 (defn deploy-cluster-components
-  "Apply all component manifests (ordered by :order), then wait for all to become ready.
+  "Apply and wait for each component in order before proceeding to the next.
   Returns result/success or result/failure."
   [cluster cfg kubeconfig-dir]
   (let [cluster-name (:name cluster)
         kubeconfig (str kubeconfig-dir "/" cluster-name)
-        component-names (sort-by component-order (forge-config/components-for-cluster cluster))
-        apply-res (reduce (fn [_ cn]
-                            (println (str "\n  [" cluster-name "] Applying component: " cn))
-                            (let [r (deploy-component cn kubeconfig cfg cluster-name)]
-                              (if (result/failure? r) (reduced r) r)))
-                          (result/success {:action :no-components})
-                          component-names)]
-    (if (result/failure? apply-res)
-      apply-res
-      (reduce (fn [_ cn]
-                (println (str "  [" cluster-name "] Waiting for component: " cn))
-                (let [r (wait-for-component cn kubeconfig)]
-                  (if (result/failure? r) (reduced r) r)))
-              (result/success {:action :components-applied})
-              component-names))))
+        component-names (sort-by component-order (forge-config/components-for-cluster cluster))]
+    (reduce (fn [_ cn]
+              (println (str "\n  [" cluster-name "] Applying component: " cn))
+              (let [apply-res (deploy-component cn kubeconfig cfg cluster-name)]
+                (if (result/failure? apply-res)
+                  (reduced apply-res)
+                  (do (println (str "  [" cluster-name "] Waiting for component: " cn))
+                      (let [wait-res (wait-for-component cn kubeconfig)]
+                        (if (result/failure? wait-res)
+                          (reduced wait-res)
+                          wait-res))))))
+            (result/success {:action :no-components})
+            component-names)))
 
 
 (defn component-status

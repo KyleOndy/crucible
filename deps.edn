@@ -7,8 +7,8 @@
     :mcp {:deps {org.slf4j/slf4j-nop {:mvn/version "2.0.17"}, ;; Required for
                                                               ;; stdio server
                  com.bhauman/clojure-mcp
-                   {:git/sha "cc68ad03f92e94e0e1307e17f7d94762544b99be",
-                    :git/tag "v0.2.6",
+                   {:git/sha "825d8338b1cb10f1be54acfe57b2a4e024b9e011",
+                    :git/tag "v0.3.0",
                     :git/url "https://github.com/bhauman/clojure-mcp.git"}},
           :exec-args {:port 7888},
           :exec-fn clojure-mcp.main/start-mcp-server},

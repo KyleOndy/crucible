@@ -111,11 +111,6 @@
               "Comprehensive system health check (alias for: crucible doctor)",
             :task (shell "bb crucible doctor")},
     ;; === DEPENDENCY TASKS ===
-    deps:outdated
-      {:doc "Check for outdated dependencies using antq",
-       :task (clojure "-Sdeps"
-                      "{:deps {com.github.liquidz/antq {:mvn/version \"RELEASE\"}}}"
-                      "-M" "-m" "antq.core")},
     ;; === CODE QUALITY TASKS ===
     lint {:doc "Run clj-kondo on all Clojure source files",
           :task (do (println "Running clj-kondo on all Clojure files...")
@@ -223,6 +218,9 @@
                  (fs/delete ".nrepl-port")
                  (println "Clojure nREPL stopped"))
                (println "No Clojure nREPL running")))},
+    clj-nrepl:restart {:doc "Restart Clojure nREPL server",
+                       :task (do (run 'clj-nrepl:stop)
+                                 (run 'clj-nrepl:start))},
     clj-nrepl:status {:doc "Check Clojure nREPL server status",
                       :task (if (fs/exists? ".nrepl-port")
                               (println "Clojure nREPL running on port"

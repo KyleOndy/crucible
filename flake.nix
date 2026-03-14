@@ -48,23 +48,7 @@
           CLAUDE_CLOJURE_FORMATTER = "zprint";
 
           shellHook = ''
-            # Auto-start Clojure nREPL for MCP integration
-            if [ -f .nrepl-port ]; then
-              _port=$(cat .nrepl-port)
-              if nc -z localhost "$_port" 2>/dev/null; then
-                echo "direnv: Clojure nREPL already running on port $_port"
-              else
-                echo "direnv: Stale .nrepl-port detected, cleaning up..."
-                rm -f .nrepl-port
-              fi
-            fi
-
-            if [ ! -f .nrepl-port ]; then
-              echo "direnv: Starting Clojure nREPL server for MCP..."
-              mkdir -p logs
-              nohup clojure -M:nrepl > logs/clj-nrepl.log 2>&1 < /dev/null &
-              disown
-            fi
+            bb clj-nrepl:start
           '';
         };
       }

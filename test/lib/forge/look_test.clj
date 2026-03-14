@@ -2,6 +2,7 @@
   "Tests for dynamic operator CR discovery and rendering in forge look."
   (:require
     [clojure.test :refer [deftest is testing]]
+    [lib.forge.look]
     [lib.forge.shell]))
 
 
@@ -24,7 +25,6 @@
                        :result  {:stdout "gateways                          true   Gateway\nhttproutes                        true   HTTPRoute\n"
                                  :stderr ""
                                  :exit   0}})]
-        (require 'lib.forge.look)
         (let [result (discover "gateway.networking.k8s.io" "/tmp/kc")]
           (is (= 2 (count result)))
           (is (= {:resource "gateways" :kind "Gateway"} (first result)))
@@ -38,7 +38,6 @@
                     (fn [& _args]
                       {:success false
                        :error   {:message "command failed"}})]
-        (require 'lib.forge.look)
         (is (= [] (discover "nonexistent.io" "/tmp/kc")))))))
 
 
@@ -49,7 +48,6 @@
                     (fn [& _args]
                       {:success true
                        :result  {:stdout "" :stderr "" :exit 0}})]
-        (require 'lib.forge.look)
         (is (= [] (discover "empty.io" "/tmp/kc")))))))
 
 
@@ -114,14 +112,12 @@
 
 (deftest resolve-resource-keys-nil-returns-pods-default
   (testing "nil input returns #{:pods}"
-    (require 'lib.forge.look)
     (let [resolve (ns-fn 'resolve-resource-keys)]
       (is (= #{:pods} (resolve nil))))))
 
 
 (deftest resolve-resource-keys-all-returns-all-keys
   (testing "\"all\" returns the full set of resource keys"
-    (require 'lib.forge.look)
     (let [resolve   (ns-fn 'resolve-resource-keys)
           all-keys  (var-get (find-var 'lib.forge.look/all-resource-keys))
           result    (resolve "all")]
@@ -130,7 +126,6 @@
 
 (deftest resolve-resource-keys-aliases
   (testing "short aliases resolve to the correct keywords"
-    (require 'lib.forge.look)
     (let [resolve (ns-fn 'resolve-resource-keys)]
       (is (= #{:pods :deployments :events} (resolve "po,deploy,ev")))
       (is (= #{:services} (resolve "svc")))
@@ -140,7 +135,6 @@
 
 (deftest resolve-resource-keys-full-names
   (testing "full resource names resolve correctly"
-    (require 'lib.forge.look)
     (let [resolve (ns-fn 'resolve-resource-keys)]
       (is (= #{:pods :deployments :events} (resolve "pods,deployments,events")))
       (is (= #{:services :ingresses} (resolve "services,ingresses"))))))
@@ -148,7 +142,6 @@
 
 (deftest resolve-resource-keys-ignores-unknown-tokens
   (testing "unknown tokens are silently ignored"
-    (require 'lib.forge.look)
     (let [resolve (ns-fn 'resolve-resource-keys)]
       (is (= #{:pods} (resolve "pods,unknown-resource,bogus")))
       (is (= #{} (resolve "totally-unknown"))))))
@@ -156,7 +149,6 @@
 
 (deftest hardcoded-resource-keys-in-sync-with-resource-aliases
   (testing "all alias values appear in hardcoded-resource-keys as their string equivalents"
-    (require 'lib.forge.look)
     (let [aliases  (var-get (find-var 'lib.forge.look/resource-aliases))
           hk-strs  ((ns-fn 'hardcoded-resource-keys))
           ;; all-resource-keys uses keyword keys; hardcoded uses strings
