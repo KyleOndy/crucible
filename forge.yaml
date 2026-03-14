@@ -32,6 +32,7 @@ management:
   nodes:
     - role: control-plane
   components:
+    - ingress-nginx
     - kube-prometheus-stack
 
 kubeconfig_dir: ~/.kube/configs
@@ -42,4 +43,5 @@ clusters:
       - role: control-plane
       - role: worker
     components:
+      - ingress-nginx
       - kube-prometheus-stack-agent

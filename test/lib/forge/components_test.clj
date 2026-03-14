@@ -11,9 +11,10 @@
 ;; --- Registry tests ---
 
 (deftest test-registry-lookup-known
-  (testing "component-registry contains prometheus and grafana"
-    (is (some? (get components/component-registry "prometheus")))
-    (is (some? (get components/component-registry "grafana")))))
+  (testing "component-registry contains known components"
+    (is (some? (get components/component-registry "ingress-nginx")))
+    (is (some? (get components/component-registry "kube-prometheus-stack")))
+    (is (some? (get components/component-registry "kube-prometheus-stack-agent")))))
 
 
 (deftest test-registry-lookup-unknown
@@ -22,25 +23,25 @@
     (is (nil? (get components/component-registry "")))))
 
 
-(deftest test-registry-prometheus-spec
-  (testing "prometheus spec has required keys"
-    (let [spec (get components/component-registry "prometheus")]
-      (is (= "monitoring" (:namespace spec)))
+(deftest test-registry-ingress-nginx-spec
+  (testing "ingress-nginx spec has required keys and low order"
+    (let [spec (get components/component-registry "ingress-nginx")]
+      (is (= "ingress-nginx" (:namespace spec)))
       (is (string? (:manifest spec)))
       (is (seq (:wait-for spec)))
-      (is (map? (:ingress spec)))
-      (is (= "prometheus" (get-in spec [:ingress :host]))))))
+      (is (= 10 (:order spec)))
+      (is (some? (:metallb-service spec)))
+      (is (seq (:post-wait spec))))))
 
 
-(deftest test-registry-grafana-spec
-  (testing "grafana spec has required keys including post-apply"
-    (let [spec (get components/component-registry "grafana")]
+(deftest test-registry-kube-prometheus-stack-spec
+  (testing "kube-prometheus-stack spec has required keys"
+    (let [spec (get components/component-registry "kube-prometheus-stack")]
       (is (= "monitoring" (:namespace spec)))
-      (is (string? (:manifest spec)))
+      (is (string? (:kustomize-dir spec)))
       (is (seq (:wait-for spec)))
-      (is (map? (:ingress spec)))
-      (is (= "grafana" (get-in spec [:ingress :host])))
-      (is (seq (:post-apply spec))))))
+      (is (vector? (:ingress spec)))
+      (is (= "grafana" (get-in spec [:ingress 0 :host]))))))
 
 
 ;; --- Config helper tests ---
@@ -52,23 +53,23 @@
 
 (deftest test-components-for-cluster-with-components
   (testing "returns component list when :components is set"
-    (let [cluster {:name "forge-mgmt" :components ["prometheus" "grafana"]}]
-      (is (= ["prometheus" "grafana"] (forge-config/components-for-cluster cluster))))))
+    (let [cluster {:name "forge-mgmt" :components ["ingress-nginx" "kube-prometheus-stack"]}]
+      (is (= ["ingress-nginx" "kube-prometheus-stack"] (forge-config/components-for-cluster cluster))))))
 
 
 (deftest test-all-cluster-components
   (testing "returns flat seq of cluster+component entries"
     (let [cfg {:management {:name "forge-mgmt"
-                            :components ["prometheus"]}
-               :clusters [{:name "forge-1" :components ["grafana"]}]
+                            :components ["ingress-nginx"]}
+               :clusters [{:name "forge-1" :components ["ingress-nginx"]}]
                :kubeconfig_dir "/tmp/kube"}
           entries (vec (forge-config/all-cluster-components cfg))]
       (is (= 2 (count entries)))
       (is (some #(and (= "forge-mgmt" (:cluster-name %))
-                      (= "prometheus" (:component %)))
+                      (= "ingress-nginx" (:component %)))
                 entries))
       (is (some #(and (= "forge-1" (:cluster-name %))
-                      (= "grafana" (:component %)))
+                      (= "ingress-nginx" (:component %)))
                 entries)))))
 
 
@@ -79,7 +80,7 @@
 
 (deftest test-deploy-unknown-component
   (testing "deploy-component returns failure for unknown component"
-    (let [res (components/deploy-component "does-not-exist" "/tmp/kc" {})]
+    (let [res (components/deploy-component "does-not-exist" "/tmp/kc" {} "forge-mgmt")]
       (is (= :unknown-component (get-in res [:error :type]))))))
 
 
@@ -87,7 +88,9 @@
   (testing "deploy-component renders ingress with correct host"
     (let [rendered-manifests (atom [])]
       (with-redefs [shell/kubectl-create-namespace (fn [_ _] ok-result)
-                    shell/kubectl-apply (fn [_ _] ok-result)
+                    shell/kubectl-apply-server-side (fn [_ _] ok-result)
+                    shell/kubectl-apply-kustomize (fn [_ _] ok-result)
+                    shell/kubectl-wait-for-crds (fn [_ _ _] ok-result)
                     shell/kubectl-apply-stdin (fn [manifest _]
                                                 (swap! rendered-manifests conj manifest)
                                                 ok-result)
@@ -95,6 +98,6 @@
                                       (if (= tmpl-name "component-ingress.yaml")
                                         (str "host: " (:host subs) ".forge.test")
                                         ""))]
-        (components/deploy-component "prometheus" "/tmp/kc" {})
+        (components/deploy-component "kube-prometheus-stack" "/tmp/kc" {} "forge-mgmt")
         (is (pos? (count @rendered-manifests)))
-        (is (str/includes? (first @rendered-manifests) "prometheus.forge.test"))))))
+        (is (str/includes? (first @rendered-manifests) "grafana.forge.test"))))))

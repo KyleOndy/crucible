@@ -69,34 +69,57 @@
 
 
 (defn check-connectivity
-  "Check docker-mac-net-connect is running and mgmt ingress IP is reachable.
-  Only checks the management cluster — workload ingress controllers are user-deployed.
+  "Check docker-mac-net-connect is running and ingress IPs are reachable
+  for all clusters that have ingress-nginx in their components list.
   Returns result/success or result/failure."
   [cfg]
   (if-not (docker-mac-net-connect-running?)
     (result/failure :connectivity-missing
                     "docker-mac-net-connect not running — install and start it"
                     {:hint "brew install chipmk/tap/docker-mac-net-connect && sudo brew services start chipmk/tap/docker-mac-net-connect"})
-    (let [mgmt-name (get-in cfg [:management :name])
-          mgmt-ip (forge-config/ingress-ip-for-cluster cfg mgmt-name)]
-      (if (and mgmt-ip (wait-tcp-reachable mgmt-ip 80 2000 5000 6))
-        (do (println (str "  " mgmt-name " -> " mgmt-ip ":80 reachable"))
-            (result/success {:action :connectivity-ok}))
+    (let [clusters (forge-config/all-clusters cfg)
+          ingress-clusters (filter #(some #{"ingress-nginx"} (forge-config/components-for-cluster %)) clusters)
+          results (mapv (fn [cluster]
+                          (let [cluster-name (:name cluster)
+                                ip (forge-config/ingress-ip-for-cluster cfg cluster-name)]
+                            (if (and ip (wait-tcp-reachable ip 80 2000 5000 6))
+                              (do (println (str "  " cluster-name " -> " ip ":80 reachable"))
+                                  nil)
+                              (str cluster-name " -> " ip ":80 not reachable"))))
+                        ingress-clusters)
+          warnings (filterv some? results)]
+      (if (empty? warnings)
+        (result/success {:action :connectivity-ok})
         (result/success {:action :connectivity-partial
-                         :warnings [(str "Mgmt ingress not yet reachable: " mgmt-name " -> " mgmt-ip ":80")]})))))
+                         :warnings warnings})))))
 
 
 (defn connectivity-status
   "Return a status map for docker-mac-net-connect and IP reachability.
+  Checks all clusters that have ingress-nginx in their components list.
   Returns {:level :ok/:absent/:error :category :message}."
   [cfg]
   (if-not (docker-mac-net-connect-running?)
     {:level :absent :category "Connectivity"
      :message "docker-mac-net-connect not running"}
-    (let [mgmt-name (get-in cfg [:management :name])
-          mgmt-ip (forge-config/ingress-ip-for-cluster cfg mgmt-name)]
-      (if (and mgmt-ip (tcp-reachable? mgmt-ip 80 2000))
+    (let [clusters (forge-config/all-clusters cfg)
+          ingress-clusters (filter #(some #{"ingress-nginx"} (forge-config/components-for-cluster %)) clusters)
+          reachable (filterv (fn [cluster]
+                               (let [ip (forge-config/ingress-ip-for-cluster cfg (:name cluster))]
+                                 (and ip (tcp-reachable? ip 80 2000))))
+                             ingress-clusters)
+          unreachable (remove (set reachable) ingress-clusters)]
+      (cond
+        (empty? ingress-clusters)
         {:level :ok :category "Connectivity"
-         :message (str "docker-mac-net-connect running; *.forge.test -> " mgmt-ip)}
+         :message "docker-mac-net-connect running; no ingress clusters configured"}
+
+        (empty? unreachable)
+        {:level :ok :category "Connectivity"
+         :message (str "docker-mac-net-connect running; all ingress IPs reachable")}
+
+        :else
         {:level :absent :category "Connectivity"
-         :message (str "docker-mac-net-connect running; " mgmt-ip ":80 not yet reachable")}))))
+         :message (str "docker-mac-net-connect running; "
+                       (str/join ", " (map #(str (:name %) ":80") unreachable))
+                       " not yet reachable")}))))

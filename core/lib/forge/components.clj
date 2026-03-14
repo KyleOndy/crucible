@@ -5,7 +5,11 @@
     [lib.forge.config :as forge-config]
     [lib.forge.shell :as shell]
     [lib.forge.template :as template]
-    [lib.result :as result]))
+    [lib.result :as result])
+  (:import
+    (java.net
+      InetSocketAddress
+      Socket)))
 
 
 (def ^:private prometheus-crds
@@ -22,7 +26,19 @@
 
 
 (def component-registry
-  {"kube-prometheus-stack"
+  {"ingress-nginx"
+   {:namespace       "ingress-nginx"
+    :manifest        "manifests/components/ingress-nginx/vendor/ingress-nginx-4.12.0.yaml"
+    :order           10
+    :wait-for        [{:resource "deployment/ingress-nginx-controller"
+                       :condition "available"
+                       :timeout 120}]
+    :metallb-service {:name "ingress-nginx-controller"
+                      :namespace "ingress-nginx"}
+    :post-wait       [{:type :lb-ready :service "ingress-nginx-controller"
+                       :namespace "ingress-nginx" :port 80}]}
+
+   "kube-prometheus-stack"
    {:namespace         "monitoring"
     :crds-manifest     "manifests/components/kube-prometheus-stack/base/vendor/kube-prometheus-stack-82.10.3-crds.yaml"
     :crds              prometheus-crds
@@ -85,12 +101,80 @@
           post-apply))
 
 
+(defn- component-order
+  "Return the deployment order for a component (lower = first, default 100)."
+  [component-name]
+  (get-in component-registry [component-name :order] 100))
+
+
+(defn- tcp-reachable?
+  "Returns true if host:port accepts a TCP connection within timeout-ms."
+  [host port timeout-ms]
+  (try
+    (let [sock (Socket.)]
+      (.connect sock (InetSocketAddress. host (int port)) timeout-ms)
+      (.close sock)
+      true)
+    (catch Exception _ false)))
+
+
+(defn- annotate-metallb-service
+  "Annotate a Service with the MetalLB loadBalancerIPs annotation.
+  Returns result/success or result/failure."
+  [service-name service-namespace ip kubeconfig]
+  (println (str "  Annotating " service-name " with MetalLB IP " ip))
+  (shell/run-cmd "kubectl" "annotate" "service" service-name
+                 "-n" service-namespace
+                 "--overwrite"
+                 (str "metallb.universe.tf/loadBalancerIPs=" ip)
+                 "--kubeconfig" kubeconfig))
+
+
+(defn- wait-for-lb-ready
+  "Wait for a LoadBalancer service to get an external IP and be TCP-reachable.
+  Returns result/success or result/failure."
+  [service-name service-namespace port kubeconfig]
+  (println (str "  Waiting for " service-name " LoadBalancer IP"))
+  (loop [n 30]
+    (let [res (shell/run-cmd "kubectl" "get" "svc" service-name
+                             "-n" service-namespace
+                             "--kubeconfig" kubeconfig
+                             "-o" "jsonpath={.status.loadBalancer.ingress[0].ip}")]
+      (cond
+        (and (result/success? res) (seq (:stdout (:result res))))
+        (let [ip (:stdout (:result res))]
+          (println (str "  LB IP assigned: " ip))
+          (println (str "  Waiting for TCP port " port " on " ip))
+          (loop [t 30]
+            (cond
+              (tcp-reachable? ip port 2000)
+              (do (println (str "  TCP port " port " reachable on " ip))
+                  (result/success {:action :lb-ready :ip ip}))
+
+              (zero? t)
+              (do (println (str "  TCP port " port " not yet reachable on " ip " (may need more time)"))
+                  (result/success {:action :lb-ready :ip ip}))
+
+              :else
+              (do (Thread/sleep 2000)
+                  (recur (dec t))))))
+
+        (zero? n)
+        (result/failure :timeout
+                        (str "Timed out waiting for " service-name " LoadBalancer IP")
+                        {:service service-name :namespace service-namespace})
+
+        :else
+        (do (Thread/sleep 2000)
+            (recur (dec n)))))))
+
+
 (defn deploy-component
   "Deploy a single component by name to the given cluster.
   Looks up registry, creates namespace, applies manifest or kustomize dir,
-  applies patches, renders ingresses, applies post-apply templates.
-  Returns result/success or result/failure."
-  [component-name kubeconfig _cfg]
+  applies patches, annotates MetalLB service, renders ingresses, applies
+  post-apply templates. Returns result/success or result/failure."
+  [component-name kubeconfig cfg cluster-name]
   (let [spec (get component-registry component-name)]
     (if-not spec
       (result/failure :unknown-component
@@ -122,49 +206,69 @@
                   (let [patch-res (apply-patches (or patches []) kubeconfig)]
                     (if (result/failure? patch-res)
                       patch-res
-                      (let [ingresses (cond
-                                        (nil? ingress)    []
-                                        (map? ingress)    [ingress]
-                                        (vector? ingress) ingress)
-                            ingress-res (reduce (fn [_ ing]
-                                                  (println (str "  Applying ingress: " (:host ing)))
-                                                  (let [r (apply-component-ingress ing namespace kubeconfig)]
-                                                    (if (result/failure? r) (reduced r) r)))
-                                                (result/success {:action :no-ingress})
-                                                ingresses)]
-                        (if (result/failure? ingress-res)
-                          ingress-res
-                          (apply-post-apply-templates (or post-apply []) kubeconfig))))))))))))))
+                      (let [metallb-svc (:metallb-service spec)
+                            metallb-res (if metallb-svc
+                                          (let [ip (forge-config/ingress-ip-for-cluster cfg cluster-name)]
+                                            (if ip
+                                              (annotate-metallb-service (:name metallb-svc) (:namespace metallb-svc) ip kubeconfig)
+                                              (result/success {:action :no-metallb-ip})))
+                                          (result/success {:action :no-metallb-service}))]
+                        (if (result/failure? metallb-res)
+                          metallb-res
+                          (let [ingresses (cond
+                                            (nil? ingress)    []
+                                            (map? ingress)    [ingress]
+                                            (vector? ingress) ingress)
+                                ingress-res (reduce (fn [_ ing]
+                                                      (println (str "  Applying ingress: " (:host ing)))
+                                                      (let [r (apply-component-ingress ing namespace kubeconfig)]
+                                                        (if (result/failure? r) (reduced r) r)))
+                                                    (result/success {:action :no-ingress})
+                                                    ingresses)]
+                            (if (result/failure? ingress-res)
+                              ingress-res
+                              (apply-post-apply-templates (or post-apply []) kubeconfig))))))))))))))))
 
 
 (defn wait-for-component
-  "Wait for all :wait-for conditions of a component. Returns result/success or result/failure."
+  "Wait for all :wait-for conditions and :post-wait conditions of a component.
+  Returns result/success or result/failure."
   [component-name kubeconfig]
   (let [spec (get component-registry component-name)]
     (if-not spec
       (result/failure :unknown-component
                       (str "Unknown component: " component-name)
                       {:component component-name})
-      (reduce (fn [_ {:keys [resource condition timeout]}]
-                (println (str "  Waiting for " resource " (" condition ")"))
-                (let [res (shell/kubectl-wait resource condition (:namespace spec) timeout kubeconfig)]
-                  (if (result/failure? res)
-                    (reduced res)
-                    res)))
-              (result/success {:action :no-wait-conditions})
-              (:wait-for spec)))))
+      (let [wait-res (reduce (fn [_ {:keys [resource condition timeout]}]
+                               (println (str "  Waiting for " resource " (" condition ")"))
+                               (let [res (shell/kubectl-wait resource condition (:namespace spec) timeout kubeconfig)]
+                                 (if (result/failure? res)
+                                   (reduced res)
+                                   res)))
+                             (result/success {:action :no-wait-conditions})
+                             (:wait-for spec))]
+        (if (result/failure? wait-res)
+          wait-res
+          (reduce (fn [_ {:keys [type service namespace port]}]
+                    (case type
+                      :lb-ready (wait-for-lb-ready service namespace port kubeconfig)
+                      (result/failure :unknown-post-wait
+                                      (str "Unknown post-wait type: " type)
+                                      {:type type})))
+                  wait-res
+                  (:post-wait spec [])))))))
 
 
 (defn deploy-cluster-components
-  "Apply all component manifests, then wait for all to become ready.
+  "Apply all component manifests (ordered by :order), then wait for all to become ready.
   Returns result/success or result/failure."
   [cluster cfg kubeconfig-dir]
   (let [cluster-name (:name cluster)
         kubeconfig (str kubeconfig-dir "/" cluster-name)
-        component-names (forge-config/components-for-cluster cluster)
+        component-names (sort-by component-order (forge-config/components-for-cluster cluster))
         apply-res (reduce (fn [_ cn]
                             (println (str "\n  [" cluster-name "] Applying component: " cn))
-                            (let [r (deploy-component cn kubeconfig cfg)]
+                            (let [r (deploy-component cn kubeconfig cfg cluster-name)]
                               (if (result/failure? r) (reduced r) r)))
                           (result/success {:action :no-components})
                           component-names)]

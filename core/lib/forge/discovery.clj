@@ -69,6 +69,16 @@
       forge-config/dns-container-name)))
 
 
+(defn discover-cluster-node-count
+  "Return the number of nodes for a Kind cluster, or nil if cluster doesn't exist."
+  [cluster-name]
+  (let [res (shell/kind-get-nodes cluster-name)]
+    (when (result/success? res)
+      (let [stdout (str/trim (:stdout (:result res)))]
+        (when-not (str/blank? stdout)
+          (count (str/split-lines stdout)))))))
+
+
 (defn discover-mirror-config-dirs
   "Return a vector of .forge/mirrors/* directory paths that exist.
   Returns [] if the directory is absent."

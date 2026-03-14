@@ -106,13 +106,10 @@
         (result/success {:action :already-running :name cname}))
 
       (some? state)
-      ;; Container exists but stopped — start it
-      (let [start-res (shell/docker-container-start cname)]
-        (if (result/success? start-res)
-          (do
-            (println "Started forge-dns")
-            (wait-for-ready))
-          start-res))
+      ;; Container exists but not running — remove and recreate
+      (do
+        (shell/docker-rm cname)
+        (recur config))
 
       :else
       ;; Container absent — build image, write config, and create

@@ -7,7 +7,6 @@
     [lib.forge.config :as forge-config]
     [lib.forge.connectivity :as connectivity]
     [lib.forge.dns :as dns]
-    [lib.forge.ingress :as ingress]
     [lib.forge.metallb :as metallb]
     [lib.forge.shell :as shell]
     [lib.result :as result]))
@@ -79,18 +78,6 @@
     {:level :absent :category "Cluster" :message (str cluster-name " not found")}))
 
 
-(defn ingress-status
-  "Check whether ingress-nginx-controller deployment exists.
-  Returns {:level :ok/:absent :category :message}."
-  [kubeconfig-dir mgmt-name]
-  (let [kubeconfig (str kubeconfig-dir "/" mgmt-name)]
-    (if-not (fs/exists? kubeconfig)
-      {:level :absent :category "Ingress" :message "kubeconfig not found"}
-      (if (ingress/ingress-installed? kubeconfig)
-        {:level :ok :category "Ingress" :message "ingress-nginx healthy"}
-        {:level :absent :category "Ingress" :message "ingress-nginx not healthy"}))))
-
-
 (defn metallb-status
   "Check whether MetalLB controller is healthy on a cluster.
   Returns {:level :ok/:absent :category :message}."
@@ -125,12 +112,10 @@
         mirrors (or (:mirrors cfg) [])
         clusters (forge-config/all-clusters cfg)
         kubeconfig-dir (forge-config/expand-kubeconfig-dir cfg)
-        mgmt-name (get-in cfg [:management :name])
         net-line (network-status network-name)
         mirror-lines (map mirror-status mirrors)
         cluster-lines (map #(cluster-status (:name %)) clusters)
         kubeconfig-lines (map #(kubeconfig-status kubeconfig-dir (:name %)) clusters)
-        ingress-line (ingress-status kubeconfig-dir mgmt-name)
         metallb-lines (map #(metallb-status kubeconfig-dir %) clusters)
         component-lines (mapcat (fn [cluster]
                                   (map #(components/component-status kubeconfig-dir (:name cluster) %)
@@ -139,7 +124,7 @@
         connectivity-line (connectivity/connectivity-status cfg)
         dns-line (dns/dns-status cfg)]
     (concat [net-line] mirror-lines cluster-lines kubeconfig-lines
-            [ingress-line] metallb-lines component-lines
+            metallb-lines component-lines
             [connectivity-line dns-line]
             (info-lines cfg))))
 

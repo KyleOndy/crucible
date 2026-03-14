@@ -172,6 +172,12 @@
   (:components cluster []))
 
 
+(defn desired-node-count
+  "Return the desired number of nodes for a cluster config entry."
+  [cluster-cfg]
+  (count (:nodes cluster-cfg)))
+
+
 (defn all-cluster-components
   "Return a flat seq of {:cluster-name :component :kubeconfig-path} across all clusters."
   [config]
