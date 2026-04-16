@@ -5,14 +5,14 @@
     [lib.commands.ai-tooling :as ai-tooling-commands]
     [lib.commands.claim :as claim-commands]
     [lib.commands.completion :as completion-commands]
-    [lib.commands.learning :as learning-commands]
-    [lib.commands.plan-cmd :as plan-commands]
-    [lib.commands.seed :as seed-commands]
-    [lib.commands.ticket :as ticket-commands]
     [lib.commands.config :as config-commands]
     [lib.commands.forge :as forge-commands]
     [lib.commands.jira :as jira-commands]
+    [lib.commands.learning :as learning-commands]
     [lib.commands.log :as log-commands]
+    [lib.commands.plan-cmd :as plan-commands]
+    [lib.commands.seed :as seed-commands]
+    [lib.commands.ticket :as ticket-commands]
     [lib.config :as config]
     [lib.result :as result]))
 

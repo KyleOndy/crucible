@@ -139,6 +139,6 @@
     (let [res (try (create-plan args)
                    (catch Exception e
                      (result/failure :internal
-                                    (str "plan failed: " (.getMessage e)))))
+                                     (str "plan failed: " (.getMessage e)))))
           res (normalize-result res)]
       res)))

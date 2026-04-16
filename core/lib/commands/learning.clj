@@ -1,7 +1,6 @@
 (ns lib.commands.learning
   "Learning subcommand dispatcher — manage failed assumptions and discoveries."
   (:require
-    [clojure.string :as str]
     [lib.learning :as learning]
     [lib.result :as result]))
 
@@ -57,17 +56,17 @@
         [evidence args3] (extract-flag args2 "--evidence")
         [impact args4] (extract-flag args3 "--impact")
         [plan args5] (extract-flag args4 "--plan")
-        [ticket-id _] (extract-flag args5 "--ticket")]
-    (let [res (learning/add {:ticket-id ticket-id
-                             :assumption assumption
-                             :reality reality
-                             :evidence evidence
-                             :impact impact
-                             :plan plan})]
-      (when (result/success? res)
-        (let [{:keys [id]} (:result res)]
-          (println (str "Recorded " id))))
-      res)))
+        [ticket-id _] (extract-flag args5 "--ticket")
+        res (learning/add {:ticket-id ticket-id
+                           :assumption assumption
+                           :reality reality
+                           :evidence evidence
+                           :impact impact
+                           :plan plan})
+        {:keys [id]} (:result res)]
+    (when (result/success? res)
+      (println (str "Recorded " id)))
+    res))
 
 
 (defn- normalize-result

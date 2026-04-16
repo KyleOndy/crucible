@@ -157,7 +157,7 @@
                 (do (println "Starting interactive rebase...")
                     (println "After rebase, run 'crucible claim' again to reauthor.")
                     (let [res (process/shell {:inherit true}
-                                            "git" "rebase" "-i" base)]
+                                             "git" "rebase" "-i" base)]
                       (if (zero? (:exit res))
                         (result/success {:action :interactive-rebase-started})
                         {:error :command-failed,
