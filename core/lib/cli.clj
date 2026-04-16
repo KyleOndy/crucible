@@ -2,7 +2,13 @@
   "CLI infrastructure for command parsing, help text, and dispatch"
   (:require
     [clojure.string :as str]
+    [lib.commands.ai-tooling :as ai-tooling-commands]
+    [lib.commands.claim :as claim-commands]
     [lib.commands.completion :as completion-commands]
+    [lib.commands.learning :as learning-commands]
+    [lib.commands.plan-cmd :as plan-commands]
+    [lib.commands.seed :as seed-commands]
+    [lib.commands.ticket :as ticket-commands]
     [lib.commands.config :as config-commands]
     [lib.commands.forge :as forge-commands]
     [lib.commands.jira :as jira-commands]
@@ -34,6 +40,12 @@
        "  jira              Jira operations (use 'crucible jira help')\n"
        "  log               Daily logging (use 'crucible log help')\n"
        "  forge             Local Kind cluster manager (use 'crucible forge help')\n"
+       "  ticket            Manage ticket directories (use 'crucible ticket help')\n"
+       "  seed              Capture and manage observation seeds (use 'crucible seed help')\n"
+       "  plan              Create timestamped plan files (use 'crucible plan help')\n"
+       "  learning          Record failed assumptions (use 'crucible learning help')\n"
+       "  claim             Reauthor Pi Agent's commits (use 'crucible claim help')\n"
+       "  ai-tooling        Plumbing for Pi coding agent (use 'crucible ai-tooling help')\n"
        "  completion        Generate shell completions (use 'crucible completion help')\n\n"
        "Debug Options:\n"
        "  --debug           Enable all debug modes\n"
@@ -180,6 +192,42 @@
            {:error :command-failed,
             :message (str "Forge command failed: " (.getMessage e)),
             :context {:command "forge", :args args}}))
+    "ticket"
+    (try (ticket-commands/ticket-command args)
+         (catch Exception e
+           {:error :command-failed,
+            :message (str "Ticket command failed: " (.getMessage e)),
+            :context {:command "ticket", :args args}}))
+    "seed"
+    (try (seed-commands/seed-command args)
+         (catch Exception e
+           {:error :command-failed,
+            :message (str "Seed command failed: " (.getMessage e)),
+            :context {:command "seed", :args args}}))
+    "plan"
+    (try (plan-commands/plan-command args)
+         (catch Exception e
+           {:error :command-failed,
+            :message (str "Plan command failed: " (.getMessage e)),
+            :context {:command "plan", :args args}}))
+    "learning"
+    (try (learning-commands/learning-command args)
+         (catch Exception e
+           {:error :command-failed,
+            :message (str "Learning command failed: " (.getMessage e)),
+            :context {:command "learning", :args args}}))
+    "claim"
+    (try (claim-commands/claim-command args)
+         (catch Exception e
+           {:error :command-failed,
+            :message (str "Claim command failed: " (.getMessage e)),
+            :context {:command "claim", :args args}}))
+    "ai-tooling"
+    (try (ai-tooling-commands/ai-tooling-command args)
+         (catch Exception e
+           {:error :command-failed,
+            :message (str "AI tooling command failed: " (.getMessage e)),
+            :context {:command "ai-tooling", :args args}}))
     "completion"
     (try (completion-commands/completion-command args)
          (catch Exception e
@@ -198,7 +246,7 @@
     ;; Unknown command
     {:error :unknown-command,
      :message (str "Unknown command: " command),
-     :context {:available-commands ["help" "config" "jira" "log" "forge" "completion" "doctor"],
+     :context {:available-commands ["help" "config" "jira" "log" "forge" "ticket" "seed" "plan" "learning" "claim" "ai-tooling" "completion" "doctor"],
                :action :show-help}}))
 
 
