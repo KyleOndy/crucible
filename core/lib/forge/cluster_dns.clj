@@ -102,7 +102,7 @@
     (cond
       (= "running" state)
       (do
-        (println (str "forge-dns already running, skipping"))
+        (println "forge-dns already running, skipping")
         (result/success {:action :already-running :name cname}))
 
       (some? state)

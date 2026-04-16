@@ -116,7 +116,7 @@
 
         (empty? unreachable)
         {:level :ok :category "Connectivity"
-         :message (str "docker-mac-net-connect running; all ingress IPs reachable")}
+         :message "docker-mac-net-connect running; all ingress IPs reachable"}
 
         :else
         {:level :absent :category "Connectivity"
